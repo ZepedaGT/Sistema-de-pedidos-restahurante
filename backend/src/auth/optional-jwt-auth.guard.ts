@@ -1,13 +1,20 @@
-import { Injectable } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { ExecutionContext, Injectable } from '@nestjs/common';
+import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import type { AuthRequest } from './jwt-auth.guard';
 
 /**
- * Si hay token válido, req.user trae el usuario.
- * Si no hay token (o es inválido), deja pasar y req.user = null (invitado).
+ * Si no hay token o no es válido, deja pasar con req.user = null.
  */
 @Injectable()
-export class OptionalJwtAuthGuard extends AuthGuard('jwt') {
-  handleRequest<TUser = any>(_err: any, user: TUser | false): TUser | null {
-    return user || null;
+export class OptionalJwtAuthGuard extends JwtAuthGuard {
+  constructor(authService: AuthService) {
+    super(authService);
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<AuthRequest>();
+    request.user = await this.autenticar(request);
+    return true;
   }
 }

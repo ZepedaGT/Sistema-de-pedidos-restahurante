@@ -10,15 +10,10 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import type { UsuarioSesion } from './auth.service';
 
 interface RequestWithUser extends Request {
-  user: {
-    id_usuario: number;
-    nombre: string;
-    correo: string;
-    telefono: string | null;
-    foto: string | null;
-  };
+  user: UsuarioSesion;
 }
 
 @ApiTags('auth')

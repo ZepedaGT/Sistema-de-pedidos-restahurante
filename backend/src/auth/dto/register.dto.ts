@@ -10,12 +10,12 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class RegisterDto {
   @ApiProperty({ example: 'Juan Pérez' })
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(160)
   nombre!: string;
 
   @ApiProperty({ example: 'juan@correo.com' })
   @IsEmail()
-  @MaxLength(150)
+  @MaxLength(255)
   correo!: string;
 
   @ApiProperty({ example: '123456', minLength: 6 })
@@ -23,13 +23,7 @@ export class RegisterDto {
   @MaxLength(72)
   password!: string;
 
-  @ApiPropertyOptional({ example: '12345678' })
-  @IsOptional()
-  @MaxLength(20)
-  telefono?: string;
-
   @ApiPropertyOptional({ example: 'https://miapp.com/fotos/user1.jpg' })
   @IsOptional()
-  @MaxLength(255)
   foto?: string;
 }

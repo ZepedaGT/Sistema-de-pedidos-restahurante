@@ -2,32 +2,29 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsEmail,
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
   Min,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { tipo_entrega } from '@prisma/client';
+import { metodo_pago } from '@prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
 export class ItemPedidoDto {
-  @ApiProperty({ example: 3 })
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  id_producto!: number;
+  @ApiProperty({ example: 'f5f0f3ae-a8e3-4f69-9365-a989a9eb7c52' })
+  @IsUUID()
+  producto_id!: string;
 
   @ApiProperty({ example: 2, minimum: 1, maximum: 50 })
   @Type(() => Number)
@@ -35,67 +32,66 @@ export class ItemPedidoDto {
   @Min(1)
   @Max(50)
   cantidad!: number;
-
-  @ApiPropertyOptional({ example: 'Sin cebolla' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  @Transform(trim)
-  nota?: string;
 }
 
 export class CrearPedidoDto {
-  @ApiProperty({ example: 'María López' })
+  @ApiPropertyOptional({ example: '48df5979-29bf-4c0a-a73a-0f943c250b01' })
+  @IsOptional()
+  @IsUUID()
+  direccion_id?: string;
+
+  @ApiPropertyOptional({ example: '1c6a82df-ffbd-427e-bb4d-99383f5d399f' })
+  @IsOptional()
+  @IsUUID()
+  horario_entrega_id?: string;
+
+  @ApiPropertyOptional({ example: 'Guatemala' })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   @Transform(trim)
-  nombre_cliente!: string;
+  departamento_entrega?: string;
 
-  @ApiProperty({ example: '50233330000' })
-  @Matches(/^[0-9+\-\s]{8,20}$/, {
-    message: 'El teléfono debe tener entre 8 y 20 dígitos',
-  })
-  @Transform(trim)
-  telefono_cliente!: string;
-
-  @ApiPropertyOptional({ example: 'maria@correo.com' })
+  @ApiPropertyOptional({ example: 'Ciudad de Guatemala' })
   @IsOptional()
-  @IsEmail()
-  @MaxLength(150)
-  @Transform(trim)
-  correo_cliente?: string;
-
-  @ApiProperty({ enum: tipo_entrega, example: tipo_entrega.DOMICILIO })
-  @IsEnum(tipo_entrega)
-  tipo_entrega!: tipo_entrega;
-
-  @ApiPropertyOptional({
-    example: '12 calle 3-45, zona 10',
-    description: 'Obligatoria si es DOMICILIO (salvo que mandes id_direccion)',
-  })
-  @ValidateIf((o: CrearPedidoDto) => o.direccion_entrega !== undefined)
   @IsString()
-  @MaxLength(255)
+  @IsNotEmpty()
+  @MaxLength(120)
+  @Transform(trim)
+  municipio_entrega?: string;
+
+  @ApiPropertyOptional({ example: '12 calle 3-45, zona 10' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
   @Transform(trim)
   direccion_entrega?: string;
 
-  @ApiPropertyOptional({
-    example: 1,
-    description: 'Solo para usuarios con sesión: dirección guardada',
-  })
+  @ApiPropertyOptional({ example: '50233330000' })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  id_direccion?: number;
+  @Matches(/^(?=(?:\D*\d){8,20}\D*$)[0-9+\-\s]{8,30}$/, {
+    message: 'El teléfono debe tener entre 8 y 20 dígitos',
+  })
+  @Transform(trim)
+  telefono_entrega?: string;
+
+  @ApiPropertyOptional({ example: 'Casa con portón negro' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  @Transform(trim)
+  referencias_entrega?: string;
+
+  @ApiProperty({ enum: metodo_pago, example: metodo_pago.EFECTIVO })
+  @IsEnum(metodo_pago)
+  metodo_pago!: metodo_pago;
 
   @ApiPropertyOptional({ example: 'Tocar el timbre dos veces' })
   @IsOptional()
   @IsString()
-  @MaxLength(255)
   @Transform(trim)
-  notas?: string;
+  observaciones?: string;
 
   @ApiProperty({ type: [ItemPedidoDto] })
   @IsArray()

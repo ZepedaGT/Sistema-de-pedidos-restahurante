@@ -8,105 +8,296 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-enum rol_usuario {
-  CLIENTE
-  ADMIN
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model carritos {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id         String              @unique @db.Uuid
+  fecha_creacion     DateTime            @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime            @default(now()) @db.Timestamptz(6)
+  usuarios           usuarios            @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  productos_carrito  productos_carrito[]
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model categorias {
+  id                              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoria_padre_id              String?      @db.Uuid
+  nombre                          String       @db.VarChar(120)
+  descripcion                     String?
+  url_imagen                      String?
+  identificador_imagen_cloudinary String?      @db.VarChar(255)
+  esta_activa                     Boolean      @default(true)
+  fecha_creacion                  DateTime     @default(now()) @db.Timestamptz(6)
+  fecha_modificacion              DateTime     @default(now()) @db.Timestamptz(6)
+  categorias                      categorias?  @relation("categoriasTocategorias", fields: [categoria_padre_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  other_categorias                categorias[] @relation("categoriasTocategorias")
+  productos                       productos[]
+
+  @@unique([categoria_padre_id, nombre], map: "uq_categoria_padre_nombre")
+  @@index([categoria_padre_id], map: "idx_categorias_padre")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model detalles_pedidos {
+  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pedido_id       String     @db.Uuid
+  producto_id     String?    @db.Uuid
+  nombre_producto String     @db.VarChar(180)
+  codigo_producto String     @db.VarChar(80)
+  precio_unitario Decimal    @db.Decimal(12, 2)
+  cantidad        Int
+  subtotal        Decimal    @db.Decimal(12, 2)
+  fecha_creacion  DateTime   @default(now()) @db.Timestamptz(6)
+  pedidos         pedidos    @relation(fields: [pedido_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  productos       productos? @relation(fields: [producto_id], references: [id], onUpdate: NoAction)
+
+  @@index([pedido_id], map: "idx_detalles_pedido")
+  @@index([producto_id], map: "idx_detalles_producto")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model direcciones {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id              String    @db.Uuid
+  nombre_referencia       String?   @db.VarChar(80)
+  departamento            String    @db.VarChar(100)
+  municipio               String    @db.VarChar(120)
+  direccion_completa      String
+  referencias_adicionales String?
+  telefono_contacto       String    @db.VarChar(30)
+  es_direccion_principal  Boolean   @default(false)
+  fecha_creacion          DateTime  @default(now()) @db.Timestamptz(6)
+  fecha_modificacion      DateTime  @default(now()) @db.Timestamptz(6)
+  usuarios                usuarios  @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  pedidos                 pedidos[]
+
+  @@index([usuario_id], map: "idx_direcciones_usuario")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model historial_pedidos {
+  id                     String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pedido_id              String         @db.Uuid
+  estado_anterior        estado_pedido?
+  estado_nuevo           estado_pedido
+  usuario_responsable_id String?        @db.Uuid
+  observaciones          String?
+  fecha_creacion         DateTime       @default(now()) @db.Timestamptz(6)
+  pedidos                pedidos        @relation(fields: [pedido_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usuarios               usuarios?      @relation(fields: [usuario_responsable_id], references: [id], onUpdate: NoAction)
+
+  @@index([pedido_id], map: "idx_historial_pedido")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model horarios_entrega {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fecha_entrega           DateTime  @db.Date
+  hora_inicio             DateTime  @db.Time(6)
+  hora_finalizacion       DateTime  @db.Time(6)
+  cantidad_maxima_pedidos Int
+  esta_activo             Boolean   @default(true)
+  fecha_creacion          DateTime  @default(now()) @db.Timestamptz(6)
+  pedidos                 pedidos[]
+
+  @@unique([fecha_entrega, hora_inicio, hora_finalizacion], map: "uq_horario_entrega")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model imagenes_productos {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  producto_id              String    @db.Uuid
+  url_imagen               String
+  identificador_cloudinary String    @db.VarChar(255)
+  es_imagen_principal      Boolean   @default(false)
+  orden_visualizacion      Int       @default(0)
+  fecha_creacion           DateTime  @default(now()) @db.Timestamptz(6)
+  productos                productos @relation(fields: [producto_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([producto_id], map: "idx_imagenes_producto")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model movimientos_inventario {
+  id                     String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  producto_id            String                     @db.Uuid
+  tipo_movimiento        tipo_movimiento_inventario
+  cantidad               Int
+  motivo                 String?
+  pedido_referencia_id   String?                    @db.Uuid
+  usuario_responsable_id String?                    @db.Uuid
+  fecha_creacion         DateTime                   @default(now()) @db.Timestamptz(6)
+  pedidos                pedidos?                   @relation(fields: [pedido_referencia_id], references: [id], onUpdate: NoAction)
+  productos              productos                  @relation(fields: [producto_id], references: [id], onUpdate: NoAction)
+  usuarios               usuarios?                  @relation(fields: [usuario_responsable_id], references: [id], onUpdate: NoAction)
+
+  @@index([fecha_creacion(sort: Desc)], map: "idx_movimientos_fecha")
+  @@index([producto_id], map: "idx_movimientos_producto")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model pedidos {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  numero_pedido          String                   @unique @db.VarChar(40)
+  usuario_id             String                   @db.Uuid
+  direccion_id           String?                  @db.Uuid
+  horario_entrega_id     String?                  @db.Uuid
+  departamento_entrega   String                   @db.VarChar(100)
+  municipio_entrega      String                   @db.VarChar(120)
+  direccion_entrega      String
+  referencias_entrega    String?
+  telefono_entrega       String                   @db.VarChar(30)
+  subtotal               Decimal                  @default(0) @db.Decimal(12, 2)
+  descuento              Decimal                  @default(0) @db.Decimal(12, 2)
+  total                  Decimal                  @default(0) @db.Decimal(12, 2)
+  estado                 estado_pedido            @default(PENDIENTE)
+  metodo_pago            metodo_pago
+  estado_pago            estado_pago              @default(PENDIENTE)
+  observaciones          String?
+  fecha_creacion         DateTime                 @default(now()) @db.Timestamptz(6)
+  fecha_modificacion     DateTime                 @default(now()) @db.Timestamptz(6)
+  detalles_pedidos       detalles_pedidos[]
+  historial_pedidos      historial_pedidos[]
+  movimientos_inventario movimientos_inventario[]
+  direcciones            direcciones?             @relation(fields: [direccion_id], references: [id], onUpdate: NoAction)
+  horarios_entrega       horarios_entrega?        @relation(fields: [horario_entrega_id], references: [id], onUpdate: NoAction)
+  usuarios               usuarios                 @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
+
+  @@index([estado], map: "idx_pedidos_estado")
+  @@index([fecha_creacion(sort: Desc)], map: "idx_pedidos_fecha")
+  @@index([horario_entrega_id], map: "idx_pedidos_horario")
+  @@index([usuario_id], map: "idx_pedidos_usuario")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model productos {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoria_id           String?                  @db.Uuid
+  codigo_producto        String                   @unique @db.VarChar(80)
+  nombre                 String                   @db.VarChar(180)
+  descripcion            String?
+  precio                 Decimal                  @db.Decimal(12, 2)
+  existencia             Int                      @default(0)
+  estado                 estado_producto          @default(ACTIVO)
+  fecha_creacion         DateTime                 @default(now()) @db.Timestamptz(6)
+  fecha_modificacion     DateTime                 @default(now()) @db.Timestamptz(6)
+  detalles_pedidos       detalles_pedidos[]
+  imagenes_productos     imagenes_productos[]
+  movimientos_inventario movimientos_inventario[]
+  categorias             categorias?              @relation(fields: [categoria_id], references: [id], onUpdate: NoAction)
+  productos_carrito      productos_carrito[]
+  productos_promociones  productos_promociones[]
+
+  @@index([categoria_id], map: "idx_productos_categoria")
+  @@index([estado], map: "idx_productos_estado")
+  @@index([nombre], map: "idx_productos_nombre")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model productos_carrito {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  carrito_id         String    @db.Uuid
+  producto_id        String    @db.Uuid
+  cantidad           Int
+  fecha_creacion     DateTime  @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime  @default(now()) @db.Timestamptz(6)
+  carritos           carritos  @relation(fields: [carrito_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  productos          productos @relation(fields: [producto_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([carrito_id, producto_id], map: "uq_producto_carrito")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model productos_promociones {
+  producto_id  String      @db.Uuid
+  promocion_id String      @db.Uuid
+  productos    productos   @relation(fields: [producto_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  promociones  promociones @relation(fields: [promocion_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([producto_id, promocion_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model promociones {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                String                  @db.VarChar(150)
+  descripcion           String?
+  tipo                  tipo_promocion
+  valor_descuento       Decimal                 @db.Decimal(12, 2)
+  fecha_inicio          DateTime                @db.Timestamptz(6)
+  fecha_finalizacion    DateTime                @db.Timestamptz(6)
+  esta_activa           Boolean                 @default(true)
+  fecha_creacion        DateTime                @default(now()) @db.Timestamptz(6)
+  fecha_modificacion    DateTime                @default(now()) @db.Timestamptz(6)
+  productos_promociones productos_promociones[]
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model usuarios {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_google              String?                  @unique @db.VarChar(255)
+  nombre_completo        String                   @db.VarChar(160)
+  correo                 String                   @db.VarChar(255)
+  imagen_perfil          String?
+  rol                    rol_usuario              @default(CLIENTE)
+  esta_activo            Boolean                  @default(true)
+  fecha_creacion         DateTime                 @default(now()) @db.Timestamptz(6)
+  fecha_modificacion     DateTime                 @default(now()) @db.Timestamptz(6)
+  carritos               carritos?
+  direcciones            direcciones[]
+  historial_pedidos      historial_pedidos[]
+  movimientos_inventario movimientos_inventario[]
+  pedidos                pedidos[]
+}
+
+enum estado_pago {
+  PENDIENTE
+  PAGADO
+  FALLIDO
+  REEMBOLSADO
 }
 
 enum estado_pedido {
   PENDIENTE
   CONFIRMADO
-  EN_PREPARACION
+  PREPARANDO
+  LISTO
   EN_CAMINO
   ENTREGADO
   CANCELADO
 }
 
-enum tipo_entrega {
-  DOMICILIO
-  RECOGER
+enum estado_producto {
+  ACTIVO
+  INACTIVO
+  AGOTADO
 }
 
-model categoria {
-  id_categoria Int        @id @default(autoincrement())
-  nombre       String     @db.VarChar(100)
-  producto     producto[]
+enum metodo_pago {
+  EFECTIVO
+  TRANSFERENCIA
 }
 
-model direccion {
-  id_direccion Int      @id @default(autoincrement())
-  fecha        DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
-  lugar        String   @db.VarChar(255)
-  id_usuario   Int
-  usuario      usuario  @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade, onUpdate: NoAction, map: "fk_direccion_usuario")
-  pedido       pedido[]
+enum rol_usuario {
+  CLIENTE
+  ADMINISTRADOR
 }
 
-model foto_producto {
-  id_foto     Int      @id @default(autoincrement())
-  url         String   @db.VarChar(255)
-  id_producto Int
-  producto    producto @relation(fields: [id_producto], references: [id_producto], onDelete: Cascade, onUpdate: NoAction, map: "fk_foto_producto")
+enum tipo_movimiento_inventario {
+  ENTRADA
+  SALIDA
+  AJUSTE
 }
 
-model pedido {
-  id_pedido          Int               @id @default(autoincrement())
-  codigo_seguimiento String            @unique @default(uuid()) @db.VarChar(36)
-
-  id_usuario         Int?
-  id_direccion       Int?
-
-  nombre_cliente     String            @db.VarChar(100)
-  telefono_cliente   String            @db.VarChar(20)
-  correo_cliente     String?           @db.VarChar(150)
-
-  tipo_entrega       tipo_entrega      @default(DOMICILIO)
-  direccion_entrega  String?           @db.VarChar(255)
-  notas              String?           @db.VarChar(255)
-
-  estado             estado_pedido     @default(PENDIENTE)
-  total              Decimal           @db.Decimal(10, 2)
-  fecha              DateTime          @default(now()) @db.Timestamp(6)
-
-  direccion          direccion?        @relation(fields: [id_direccion], references: [id_direccion], onDelete: SetNull, onUpdate: NoAction, map: "fk_pedido_direccion")
-  usuario            usuario?          @relation(fields: [id_usuario], references: [id_usuario], onDelete: SetNull, onUpdate: NoAction, map: "fk_pedido_usuario")
-  pedido_producto    pedido_producto[]
-
-  @@index([id_usuario])
-  @@index([estado])
-}
-
-model pedido_producto {
-  id_detalleped   Int      @id @default(autoincrement())
-  id_pedido       Int
-  id_producto     Int
-  cantidad        Int
-  nota            String?  @db.VarChar(255)
-  precio_unitario Decimal  @db.Decimal(10, 2)
-  pedido          pedido   @relation(fields: [id_pedido], references: [id_pedido], onDelete: Cascade, onUpdate: NoAction, map: "fk_detalle_pedido")
-  producto        producto @relation(fields: [id_producto], references: [id_producto], onUpdate: NoAction, map: "fk_detalle_producto")
-}
-
-model producto {
-  id_producto     Int               @id @default(autoincrement())
-  nombre          String            @db.VarChar(150)
-  precio          Decimal           @db.Decimal(10, 2)
-  descripcion     String?
-  id_categoria    Int
-    activo          Boolean           @default(true)
-  foto_producto   foto_producto[]
-  pedido_producto pedido_producto[]
-  categoria       categoria         @relation(fields: [id_categoria], references: [id_categoria], onUpdate: NoAction, map: "fk_producto_categoria")
-}
-
-model usuario {
-  id_usuario Int         @id @default(autoincrement())
-  nombre     String      @db.VarChar(100)
-  password   String      @db.VarChar(255)
-  correo     String      @unique @db.VarChar(150)
-  foto       String?     @db.VarChar(255)
-  telefono   String?     @db.VarChar(20)
-    rol        rol_usuario @default(CLIENTE)
-  direccion  direccion[]
-  pedido     pedido[]
+enum tipo_promocion {
+  PORCENTAJE
+  MONTO_FIJO
 }

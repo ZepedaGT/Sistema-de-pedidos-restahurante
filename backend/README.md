@@ -31,6 +31,48 @@
 $ npm install
 ```
 
+## Database and authentication
+
+The Prisma schema is introspected from the existing Supabase PostgreSQL database.
+The backend uses Supabase Auth for email/password registration and login, and
+stores user profiles in the `usuarios` table.
+
+Configure these values in `backend/.env` (do not commit that file):
+
+- `DATABASE_URL` and `DIRECT_URL`: Supabase PostgreSQL connection strings.
+- `SUPABASE_URL`: the Supabase project URL.
+- `SUPABASE_ANON_KEY`: the project's anon/publishable key. Never use a service-role
+  key in the frontend.
+
+If Supabase email confirmation is enabled, registration returns
+`requiere_confirmacion: true` and no access token until the user confirms their
+email and signs in.
+
+Validate the local schema and regenerate Prisma Client after schema changes:
+
+```bash
+npx prisma validate
+npx prisma generate
+```
+
+The seed is idempotent and does not delete existing database records.
+
+Orders require a Supabase Auth access token and use UUID product IDs. For
+example:
+
+```json
+{
+  "departamento_entrega": "Guatemala",
+  "municipio_entrega": "Ciudad de Guatemala",
+  "direccion_entrega": "12 calle 3-45, zona 10",
+  "telefono_entrega": "50233330000",
+  "metodo_pago": "EFECTIVO",
+  "items": [
+    { "producto_id": "f5f0f3ae-a8e3-4f69-9365-a989a9eb7c52", "cantidad": 2 }
+  ]
+}
+```
+
 ## Compile and run the project
 
 ```bash
