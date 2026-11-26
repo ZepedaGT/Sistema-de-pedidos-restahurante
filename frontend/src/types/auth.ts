@@ -1,17 +1,19 @@
 export interface Usuario {
-    id_usuario: number;
-    nombre: string;
-    correo: string;
-    foto: string | null;
-    telefono: string;
+  id: string;
+  nombre_completo: string;
+  correo: string;
+  imagen_perfil: string | null;
+  rol: "CLIENTE" | "ADMINISTRADOR";
+  esta_activo: boolean;
 }
 
-export interface UsuarioResponse{
-    usuario: Usuario;
-    local_token: string;
+export interface UsuarioResponse {
+  usuario: Usuario;
+  access_token: string | null;
+  requiere_confirmacion?: boolean;
 }
 
-export interface UsuarioLogin{
-    correo: string;
-    password: string;
+export interface UsuarioLogin {
+  correo: string;
+  password: string;
 }
