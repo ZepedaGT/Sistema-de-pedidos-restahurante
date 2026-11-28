@@ -3,124 +3,149 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, tipo_entrega } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 
-export interface UsuarioAuth {
-  id_usuario: number;
-  nombre: string;
-  correo: string;
-  telefono: string | null;
-  foto: string | null;
-}
-
 const DETALLE_SELECT = {
+  nombre_producto: true,
+  codigo_producto: true,
   cantidad: true,
-  nota: true,
   precio_unitario: true,
-  producto: { select: { id_producto: true, nombre: true } },
-} satisfies Prisma.pedido_productoSelect;
+  subtotal: true,
+} satisfies Prisma.detalles_pedidosSelect;
 
 @Injectable()
 export class PedidosService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  async crear(dto: CrearPedidoDto, usuario: UsuarioAuth | null) {
-    // 1. Productos: el precio SIEMPRE viene de la base, nunca del cliente
-    const ids = [...new Set(dto.items.map((i) => i.id_producto))];
+  async crear(dto: CrearPedidoDto, usuario: UsuarioSesion) {
+    const idsProductos = [
+      ...new Set(dto.items.map((item) => item.producto_id)),
+    ];
 
-    const productos = await this.prisma.producto.findMany({
-      where: { id_producto: { in: ids } },
-      select: { id_producto: true, precio: true },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const productos = await tx.productos.findMany({
+        where: { id: { in: idsProductos }, estado: 'ACTIVO' },
+        select: {
+          id: true,
+          codigo_producto: true,
+          nombre: true,
+          precio: true,
+        },
+      });
 
-    if (productos.length !== ids.length) {
-      throw new BadRequestException('Uno o más productos no existen');
-    }
-
-    const mapa = new Map(productos.map((p) => [p.id_producto, p]));
-
-    let total = new Prisma.Decimal(0);
-    const detalles = dto.items.map((item) => {
-      const producto = mapa.get(item.id_producto)!;
-      total = total.plus(producto.precio.mul(item.cantidad));
-      return {
-        id_producto: item.id_producto,
-        cantidad: item.cantidad,
-        nota: item.nota || null,
-        precio_unitario: producto.precio,
-      };
-    });
-
-    // 2. Dirección según tipo de entrega
-    let idDireccion: number | null = null;
-    let direccionEntrega: string | null = null;
-
-    if (dto.tipo_entrega === tipo_entrega.DOMICILIO) {
-      if (usuario && dto.id_direccion) {
-        const guardada = await this.prisma.direccion.findFirst({
-          where: {
-            id_direccion: dto.id_direccion,
-            id_usuario: usuario.id_usuario, // debe ser suya
-          },
-        });
-        if (!guardada) {
-          throw new NotFoundException('Dirección no encontrada');
-        }
-        idDireccion = guardada.id_direccion;
-        direccionEntrega = dto.direccion_entrega || guardada.lugar;
-      } else {
-        direccionEntrega = dto.direccion_entrega || null;
-      }
-
-      if (!direccionEntrega) {
+      if (productos.length !== idsProductos.length) {
         throw new BadRequestException(
-          'La dirección de entrega es obligatoria para pedidos a domicilio',
+          'Uno o más productos no existen o están inactivos',
         );
       }
-    }
 
-    // 3. Crear pedido con sus detalles en una sola operación (transaccional)
-    const pedido = await this.prisma.pedido.create({
-      data: {
-        id_usuario: usuario?.id_usuario ?? null,
-        id_direccion: idDireccion,
-        nombre_cliente: dto.nombre_cliente,
-        telefono_cliente: dto.telefono_cliente,
-        correo_cliente: dto.correo_cliente || null,
-        tipo_entrega: dto.tipo_entrega,
-        direccion_entrega: direccionEntrega,
-        notas: dto.notas || null,
-        total,
-        pedido_producto: { create: detalles },
-      },
-      select: {
-        id_pedido: true,
-        codigo_seguimiento: true,
-        estado: true,
-        tipo_entrega: true,
-        total: true,
-        fecha: true,
-        pedido_producto: { select: DETALLE_SELECT },
-      },
+      const porId = new Map(
+        productos.map((producto) => [producto.id, producto]),
+      );
+      let subtotal = new Prisma.Decimal(0);
+      const detalles = dto.items.map((item) => {
+        const producto = porId.get(item.producto_id);
+        if (!producto) {
+          throw new BadRequestException('Producto no disponible');
+        }
+
+        const precio = producto.precio;
+        const totalDetalle = precio.mul(item.cantidad);
+        subtotal = subtotal.plus(totalDetalle);
+
+        return {
+          producto_id: producto.id,
+          nombre_producto: producto.nombre,
+          codigo_producto: producto.codigo_producto,
+          precio_unitario: precio,
+          cantidad: item.cantidad,
+          subtotal: totalDetalle,
+        };
+      });
+
+      const direccion = dto.direccion_id
+        ? await tx.direcciones.findFirst({
+            where: { id: dto.direccion_id, usuario_id: usuario.id },
+          })
+        : null;
+
+      if (dto.direccion_id && !direccion) {
+        throw new NotFoundException('Dirección no encontrada');
+      }
+
+      if (dto.horario_entrega_id) {
+        const horario = await tx.horarios_entrega.findFirst({
+          where: { id: dto.horario_entrega_id, esta_activo: true },
+          select: { id: true },
+        });
+
+        if (!horario) {
+          throw new NotFoundException('Horario de entrega no encontrado');
+        }
+      }
+
+      const departamento = dto.departamento_entrega ?? direccion?.departamento;
+      const municipio = dto.municipio_entrega ?? direccion?.municipio;
+      const direccionEntrega =
+        dto.direccion_entrega ?? direccion?.direccion_completa;
+      const telefono = dto.telefono_entrega ?? direccion?.telefono_contacto;
+
+      if (!departamento || !municipio || !direccionEntrega || !telefono) {
+        throw new BadRequestException(
+          'Indica una dirección guardada o completa los datos de entrega',
+        );
+      }
+
+      const pedido = await tx.pedidos.create({
+        data: {
+          numero_pedido: `PED-${randomUUID()}`,
+          usuario_id: usuario.id,
+          direccion_id: direccion?.id ?? null,
+          horario_entrega_id: dto.horario_entrega_id ?? null,
+          departamento_entrega: departamento,
+          municipio_entrega: municipio,
+          direccion_entrega: direccionEntrega,
+          referencias_entrega:
+            dto.referencias_entrega ??
+            direccion?.referencias_adicionales ??
+            null,
+          telefono_entrega: telefono,
+          subtotal,
+          total: subtotal,
+          metodo_pago: dto.metodo_pago,
+          observaciones: dto.observaciones ?? null,
+          detalles_pedidos: { create: detalles },
+        },
+        select: {
+          id: true,
+          numero_pedido: true,
+          estado: true,
+          estado_pago: true,
+          subtotal: true,
+          total: true,
+          fecha_creacion: true,
+          detalles_pedidos: { select: DETALLE_SELECT },
+        },
+      });
+
+      return pedido;
     });
-
-    return pedido;
   }
 
-  /** Consulta pública por código. No expone teléfono, correo ni dirección. */
-  async seguimiento(codigo: string) {
-    const pedido = await this.prisma.pedido.findUnique({
-      where: { codigo_seguimiento: codigo },
+  async seguimiento(numeroPedido: string) {
+    const pedido = await this.prisma.pedidos.findUnique({
+      where: { numero_pedido: numeroPedido },
       select: {
-        codigo_seguimiento: true,
-        nombre_cliente: true,
+        numero_pedido: true,
         estado: true,
-        tipo_entrega: true,
+        estado_pago: true,
         total: true,
-        fecha: true,
-        pedido_producto: { select: DETALLE_SELECT },
+        fecha_creacion: true,
+        detalles_pedidos: { select: DETALLE_SELECT },
       },
     });
 
@@ -128,21 +153,20 @@ export class PedidosService {
     return pedido;
   }
 
-  /** Historial del usuario con sesión */
-  misPedidos(id_usuario: number) {
-    return this.prisma.pedido.findMany({
-      where: { id_usuario },
-      orderBy: { fecha: 'desc' },
+  misPedidos(usuarioId: string) {
+    return this.prisma.pedidos.findMany({
+      where: { usuario_id: usuarioId },
+      orderBy: { fecha_creacion: 'desc' },
       take: 50,
       select: {
-        id_pedido: true,
-        codigo_seguimiento: true,
+        id: true,
+        numero_pedido: true,
         estado: true,
-        tipo_entrega: true,
+        estado_pago: true,
         direccion_entrega: true,
         total: true,
-        fecha: true,
-        pedido_producto: { select: DETALLE_SELECT },
+        fecha_creacion: true,
+        detalles_pedidos: { select: DETALLE_SELECT },
       },
     });
   }

@@ -1,8 +1,80 @@
 @import "tailwindcss";
 
 @theme {
-  --color-rojo: #8B0000;
-  --color-rojo-oscuro: #1a0000;
-  --color-rojo-medio: #2a0000;
-  --color-dorado: #C9A227;
+  --color-crimson: #b51224;
+  --color-oxblood: #780d1b;
+  --color-cinnabar: #d62839;
+  --color-silver: #c0c0c0;
+  --color-metal: #8e949b;
+  --color-ink: #151515;
+  --color-panel: #222222;
+  --color-paper: #f5f5f5;
+}
+
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #f5f5f5;
+  background: #151515;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+
+  --color-bg: #151515;
+  --color-surface: #1c1c1c;
+  --color-surface-raised: #222222;
+  --color-border: rgba(192, 192, 192, 0.16);
+  --color-border-strong: rgba(192, 192, 192, 0.34);
+  --color-text: #f5f5f5;
+  --color-muted: #a4a4a4;
+  --color-muted-dark: #747474;
+  --color-red: #b51224;
+  --color-red-light: #d62839;
+  --color-red-dark: #780d1b;
+  --font-display:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid #d62839;
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #fff;
+  background: #b51224;
 }
