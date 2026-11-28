@@ -43,10 +43,49 @@ Configure these values in `backend/.env` (do not commit that file):
 - `SUPABASE_URL`: the Supabase project URL.
 - `SUPABASE_ANON_KEY`: the project's anon/publishable key. Never use a service-role
   key in the frontend.
+- `SUPABASE_SERVICE_ROLE_KEY`: backend-only key used only to remove a newly
+  created Auth user if profile persistence fails.
+- `FRONTEND_URL`: comma-separated allowed browser origins, for example the local
+  Vite origin and the deployed frontend origin. If absent, browser CORS is
+  denied.
 
 If Supabase email confirmation is enabled, registration returns
-`requiere_confirmacion: true` and no access token until the user confirms their
-email and signs in.
+`requiere_confirmacion: true` and no session tokens until the user confirms their
+email and signs in. Login and refresh responses include `access_token`,
+`refresh_token`, `expires_at`, and the PostgreSQL profile.
+
+The new nullable `usuarios.auth_user_id` field is described in
+`prisma/schema.prisma`. Review and apply
+`prisma/manual-migrations/20261126_add_auth_user_id.sql` separately using the
+database role and RLS procedures appropriate for this project. The application
+does not run this SQL automatically. It preserves each existing `usuarios.id`.
+Prisma links a confirmed Supabase email to an existing local profile without
+changing its role; newly provisioned profiles are always `CLIENTE`.
+
+### Google OAuth
+
+1. In Supabase Authentication, enable the Google provider and enter the Google
+   OAuth Client ID and Client Secret.
+2. In Google Cloud Console, configure the OAuth consent screen and web client.
+   Add Supabase's displayed callback URL
+   (`https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized
+   redirect URI.
+3. In Supabase URL Configuration, set Site URL to the deployed frontend origin
+   and add each frontend callback URL to Redirect URLs, including
+   `http://localhost:5173/cuenta` for local development.
+4. Configure frontend `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, plus
+   backend `FRONTEND_URL`. The frontend starts Google OAuth with Supabase and
+   sends the returned access token to `GET /auth/perfil`; the API validates it
+   with Supabase before resolving a profile.
+
+The logout endpoint revokes the Supabase session. Access tokens are stateless
+and may remain valid until their expiry; guards continue validating them with
+Supabase.
+
+Administrative handlers should use both `JwtAuthGuard` and `RolesGuard` with
+`@Roles('ADMINISTRADOR')`. This repository currently has no loaded
+administrative routes; the product module is not imported and its controller is
+empty. No route accepts a role change from a user.
 
 Validate the local schema and regenerate Prisma Client after schema changes:
 

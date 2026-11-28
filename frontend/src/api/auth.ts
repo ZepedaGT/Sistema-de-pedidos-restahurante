@@ -1,5 +1,9 @@
 import { api } from "./axios";
-import type { Usuario, UsuarioResponse } from "../types/auth";
+import type {
+  AuthSessionResponse,
+  Usuario,
+  UsuarioResponse,
+} from "../types/auth";
 
 export interface RegisterInput {
   nombre: string;
@@ -12,22 +16,33 @@ export interface LoginInput {
   password: string;
 }
 
-export interface AuthResponse {
-  usuario: Usuario;
-  access_token: string | null;
-  requiere_confirmacion?: boolean;
-}
-
-export interface LoginResponse extends AuthResponse {
-  access_token: string;
-}
-
 export async function register(input: RegisterInput) {
   const { data } = await api.post<UsuarioResponse>("/auth/register", input);
   return data;
 }
 
 export async function login(input: LoginInput) {
-  const { data } = await api.post<LoginResponse>("/auth/login", input);
+  const { data } = await api.post<AuthSessionResponse>("/auth/login", input);
+  return data;
+}
+
+export async function refreshSession(refreshToken: string) {
+  const { data } = await api.post<AuthSessionResponse>("/auth/refresh", {
+    refresh_token: refreshToken,
+  });
+  return data;
+}
+
+export async function logout(refreshToken: string) {
+  const { data } = await api.post<{ mensaje: string }>("/auth/logout", {
+    refresh_token: refreshToken,
+  });
+  return data;
+}
+
+export async function resolveGoogleProfile(accessToken: string) {
+  const { data } = await api.get<Usuario>("/auth/perfil", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
   return data;
 }

@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { login, register } from "../../api/auth";
+import {
+  login,
+  logout as logoutFromBackend,
+  register,
+  resolveGoogleProfile,
+} from "../../api/auth";
+import { getSupabaseClient, isSupabaseConfigured } from "../../api/supabase";
 import { Button } from "../../components/ui/Button";
 import { Icon } from "../../components/ui/Icon";
 import { useAuthStore } from "../../store/authStore";
@@ -17,7 +23,7 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   nombre: z.string().trim().min(1, "Escribe tu nombre.").max(160),
   correo: z.string().trim().email("Escribe un correo válido.").max(255),
-  password: z.string().min(6, "Usa al menos 6 caracteres.").max(72),
+  password: z.string().min(8, "Usa al menos 8 caracteres.").max(128),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -39,8 +45,11 @@ function errorMessage(error: unknown) {
 export function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [notice, setNotice] = useState("");
+  const oauthCallbackHandled = useRef(false);
   const saveSession = useAuthStore((state) => state.login);
   const usuario = useAuthStore((state) => state.usuario);
+  const accessToken = useAuthStore((state) => state.token);
+  const refreshToken = useAuthStore((state) => state.refreshToken);
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
 
@@ -55,8 +64,13 @@ export function AccountPage() {
 
   const loginMutation = useMutation({
     mutationFn: login,
-    onSuccess: ({ usuario: account, access_token }) => {
-      saveSession(account, access_token);
+    onSuccess: ({
+      usuario: account,
+      access_token,
+      refresh_token,
+      expires_at,
+    }) => {
+      saveSession(account, access_token, refresh_token, expires_at);
       setNotice("");
       navigate("/pedidos");
     },
@@ -64,9 +78,15 @@ export function AccountPage() {
 
   const registerMutation = useMutation({
     mutationFn: register,
-    onSuccess: ({ usuario: account, access_token, requiere_confirmacion }) => {
+    onSuccess: ({
+      usuario: account,
+      access_token,
+      refresh_token,
+      expires_at,
+      requiere_confirmacion,
+    }) => {
       if (access_token) {
-        saveSession(account, access_token);
+        saveSession(account, access_token, refresh_token, expires_at);
         navigate("/pedidos");
         return;
       }
@@ -79,7 +99,98 @@ export function AccountPage() {
     },
   });
 
-  const pending = loginMutation.isPending || registerMutation.isPending;
+  const googleMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await getSupabaseClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/cuenta` },
+      });
+      if (error) throw error;
+    },
+    onError: () => {
+      setNotice(
+        isSupabaseConfigured
+          ? "No fue posible iniciar sesión con Google. Intenta de nuevo."
+          : "Google OAuth no está configurado. El acceso con correo sigue disponible.",
+      );
+    },
+  });
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      let backendError: unknown;
+      if (accessToken && refreshToken) {
+        try {
+          await logoutFromBackend(refreshToken);
+        } catch (error) {
+          backendError = error;
+        }
+      }
+      if (isSupabaseConfigured) {
+        const { error } = await getSupabaseClient().auth.signOut();
+        if (error) throw error;
+      }
+      if (backendError) throw backendError;
+    },
+    onSuccess: () => {
+      logout();
+      setNotice("");
+    },
+    onError: () => {
+      logout();
+      setNotice(
+        "Se cerró la sesión localmente, pero no se pudo confirmar el cierre en Supabase.",
+      );
+    },
+  });
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || oauthCallbackHandled.current) return;
+    oauthCallbackHandled.current = true;
+    let active = true;
+
+    const completeGoogleSignIn = async () => {
+      const { data, error } = await getSupabaseClient().auth.getSession();
+      if (error) throw error;
+      const session = data.session;
+      if (!session) return;
+
+      const providers = session.user.app_metadata.providers;
+      if (
+        session.user.app_metadata.provider !== "google" &&
+        (!Array.isArray(providers) || !providers.includes("google"))
+      ) {
+        return;
+      }
+
+      const account = await resolveGoogleProfile(session.access_token);
+      if (!active) return;
+      saveSession(
+        account,
+        session.access_token,
+        session.refresh_token,
+        session.expires_at ?? null,
+      );
+      navigate("/pedidos");
+    };
+
+    void completeGoogleSignIn().catch(() => {
+      if (active) {
+        setNotice(
+          "No fue posible validar tu sesión de Google. Vuelve a intentar.",
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [navigate, saveSession]);
+
+  const pending =
+    loginMutation.isPending ||
+    registerMutation.isPending ||
+    googleMutation.isPending;
 
   if (usuario) {
     return (
@@ -97,14 +208,18 @@ export function AccountPage() {
             </Link>
             <Button
               variant="secondary"
-              onClick={() => {
-                logout();
-                setNotice("");
-              }}
+              disabled={logoutMutation.isPending}
+              onClick={() => logoutMutation.mutate()}
             >
-              <Icon name="logout" size={18} /> Cerrar sesión
+              <Icon name="logout" size={18} />
+              {logoutMutation.isPending ? "Cerrando…" : "Cerrar sesión"}
             </Button>
           </div>
+          {notice && (
+            <p className="form-alert form-alert--error" role="status">
+              {notice}
+            </p>
+          )}
           <p className="profile-note">
             <Icon name="lock" size={15} /> Tu sesión está protegida por Supabase
             Auth.
@@ -171,6 +286,22 @@ export function AccountPage() {
             Crear cuenta
           </button>
         </div>
+
+        <Button
+          variant="secondary"
+          fullWidth
+          disabled={pending || !isSupabaseConfigured}
+          onClick={() => googleMutation.mutate()}
+        >
+          {googleMutation.isPending ? "Conectando…" : "Continuar con Google"}
+        </Button>
+        {!isSupabaseConfigured && (
+          <p className="account-card__sub" role="status">
+            Google OAuth requiere configurar VITE_SUPABASE_URL y
+            VITE_SUPABASE_ANON_KEY en el frontend.
+          </p>
+        )}
+        <p className="account-card__sub">O usa tu correo y contraseña.</p>
 
         {mode === "login" ? (
           <form
@@ -269,7 +400,7 @@ export function AccountPage() {
               <input
                 type="password"
                 autoComplete="new-password"
-                placeholder="Mínimo 6 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 {...registerForm.register("password")}
               />
               {registerForm.formState.errors.password && (

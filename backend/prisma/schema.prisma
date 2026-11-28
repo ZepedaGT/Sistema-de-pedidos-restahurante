@@ -243,6 +243,7 @@ model promociones {
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model usuarios {
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auth_user_id           String?                  @unique @db.Uuid
   id_google              String?                  @unique @db.VarChar(255)
   nombre_completo        String                   @db.VarChar(160)
   correo                 String                   @db.VarChar(255)
