@@ -7,7 +7,7 @@ type RetriableRequestConfig = InternalAxiosRequestConfig & {
 };
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
+  baseURL: import.meta.env.VITE_API_URL || "/api",
   timeout: 15_000,
   headers: { "Content-Type": "application/json" },
 });
