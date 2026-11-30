@@ -11,7 +11,6 @@ type ValoresProducto = {
   nombre: string;
   descripcion: string;
   precio: string;
-  existencia: string;
   categoria_id: string;
   estado: EstadoProducto;
 };
@@ -40,7 +39,6 @@ export function ProductoForm({
     nombre: producto?.nombre ?? "",
     descripcion: producto?.descripcion ?? "",
     precio: producto ? String(producto.precio) : "",
-    existencia: producto ? String(producto.existencia) : "0",
     categoria_id: producto?.categoria_id ?? "",
     estado: producto?.estado ?? "ACTIVO",
   });
@@ -102,7 +100,7 @@ export function ProductoForm({
       return;
     }
 
-    onGuardar({ ...base, existencia: Number(valores.existencia) }, archivos);
+    onGuardar(base, archivos);
   };
 
   return (
@@ -166,20 +164,7 @@ export function ProductoForm({
             }
           />
         </label>
-        {!producto ? (
-          <label className="field">
-            <span>Existencia inicial</span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={valores.existencia}
-              onChange={(event) =>
-                actualizar("existencia", event.currentTarget.value)
-              }
-            />
-          </label>
-        ) : (
+        {producto && (
           <label className="field">
             <span>Estado</span>
             <select
@@ -193,6 +178,12 @@ export function ProductoForm({
               <option value="INACTIVO">Inactivo</option>
             </select>
           </label>
+        )}
+        {!producto && (
+          <p className="producto-form__nota">
+            El producto iniciará sin existencias. Podrás agregarlas en “Stock y
+            fotos”.
+          </p>
         )}
         <label className="field producto-form__descripcion">
           <span>Descripción</span>

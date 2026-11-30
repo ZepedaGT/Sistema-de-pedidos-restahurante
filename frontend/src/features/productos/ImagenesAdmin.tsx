@@ -48,6 +48,10 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
         <div>
           <h3>Imágenes</h3>
           <p>{imagenes.length} de 8 imágenes · máximo 5 MB cada una</p>
+          <p>
+            La principal siempre aparece primero; ordena las demás con Subir y
+            Bajar.
+          </p>
         </div>
         <Button
           type="button"
@@ -69,6 +73,11 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
       {errorMutation?.isError && (
         <p className="form-alert form-alert--error" role="alert">
           {mensajeError(errorMutation.error)}
+        </p>
+      )}
+      {reordenamiento.isPending && (
+        <p className="admin-empty" role="status">
+          Guardando el orden de las imágenes…
         </p>
       )}
       {imagenes.length ? (
@@ -101,7 +110,12 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={index === 0 || reordenamiento.isPending}
+                  disabled={
+                    index <= 1 ||
+                    reordenamiento.isPending ||
+                    principal.isPending ||
+                    eliminacion.isPending
+                  }
                   onClick={() => mover(index, -1)}
                   aria-label={`Subir ${producto.nombre}, posición ${index + 1}`}
                 >
@@ -113,7 +127,9 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
                   disabled={
                     index === 0 ||
                     index === imagenes.length - 1 ||
-                    reordenamiento.isPending
+                    reordenamiento.isPending ||
+                    principal.isPending ||
+                    eliminacion.isPending
                   }
                   onClick={() => mover(index, 1)}
                   aria-label={`Bajar ${producto.nombre}, posición ${index + 1}`}
