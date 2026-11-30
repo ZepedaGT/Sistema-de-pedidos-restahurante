@@ -11,15 +11,18 @@ export async function createOrder(input: CrearPedidoInput) {
   return data;
 }
 
-export async function trackOrder(orderNumber: string) {
-  const { data } = await api.get<PedidoResumen>(
-    `/pedidos/seguimiento/${encodeURIComponent(orderNumber)}`,
-  );
+export async function trackOrder(consulta: {
+  numero: string;
+  token: string;
+}) {
+  const { data } = await api.get<PedidoResumen>("/pedidos/seguimiento", {
+    params: consulta,
+  });
   return data;
 }
 
 export async function getMyOrders(accessToken: string) {
-  const { data } = await api.get<PedidoResumen[]>("/pedidos/mios", {
+  const { data } = await api.get<PedidoResumen[]>("/pedidos", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   return data;

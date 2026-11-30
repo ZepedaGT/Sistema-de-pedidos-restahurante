@@ -11,6 +11,7 @@ import { codigoPedido } from "../../utils/pedidos";
 
 const trackingSchema = z.object({
   numero_pedido: z.string().trim().min(3, "Escribe tu número de pedido."),
+  token_seguimiento: z.string().uuid("Escribe un token de seguimiento válido."),
 });
 
 type TrackingValues = z.infer<typeof trackingSchema>;
@@ -53,8 +54,10 @@ function OrderResult({ pedido }: { pedido: PedidoResumen }) {
 
 export function OrderTrackingForm({
   initialOrderNumber = "",
+  initialToken = "",
 }: {
   initialOrderNumber?: string;
+  initialToken?: string;
 }) {
   const [pedido, setPedido] = useState<PedidoResumen | null>(null);
   const mutation = useMutation({
@@ -67,12 +70,18 @@ export function OrderTrackingForm({
     formState: { errors },
   } = useForm<TrackingValues>({
     resolver: zodResolver(trackingSchema),
-    defaultValues: { numero_pedido: initialOrderNumber },
+    defaultValues: {
+      numero_pedido: initialOrderNumber,
+      token_seguimiento: initialToken,
+    },
   });
 
-  const onSubmit = handleSubmit(({ numero_pedido }) => {
+  const onSubmit = handleSubmit(({ numero_pedido, token_seguimiento }) => {
     setPedido(null);
-    mutation.mutate(numero_pedido);
+    mutation.mutate({
+      numero: numero_pedido,
+      token: token_seguimiento,
+    });
   });
 
   return (
@@ -84,7 +93,7 @@ export function OrderTrackingForm({
         <div>
           <span className="eyebrow">SEGUIMIENTO</span>
           <h2>¿Dónde va tu pedido?</h2>
-          <p>Consulta su estado con el número que recibiste al confirmar.</p>
+          <p>Consulta su estado con el número y el token del enlace recibido.</p>
         </div>
       </div>
 
@@ -99,6 +108,19 @@ export function OrderTrackingForm({
           />
           {errors.numero_pedido && (
             <span className="field-error">{errors.numero_pedido.message}</span>
+          )}
+        </label>
+        <label className="field">
+          <span>Token de seguimiento</span>
+          <input
+            autoComplete="off"
+            aria-invalid={Boolean(errors.token_seguimiento)}
+            {...register("token_seguimiento")}
+          />
+          {errors.token_seguimiento && (
+            <span className="field-error">
+              {errors.token_seguimiento.message}
+            </span>
           )}
         </label>
         <button

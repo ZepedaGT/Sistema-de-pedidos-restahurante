@@ -108,12 +108,6 @@ export function OrdersPage() {
                 <span>Pago · {order.estado_pago.replaceAll("_", " ")}</span>
                 <strong>{currency.format(Number(order.total))}</strong>
               </div>
-              <Link
-                className="order-card__track"
-                to={`/?pedido=${encodeURIComponent(order.numero_pedido)}#seguimiento`}
-              >
-                Seguir pedido <Icon name="arrow" size={16} />
-              </Link>
             </article>
           ))}
         </div>
