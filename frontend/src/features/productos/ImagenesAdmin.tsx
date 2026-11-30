@@ -5,6 +5,7 @@ import {
   mensajeError,
   useEliminarImagen,
   useMarcarImagenPrincipal,
+  useReordenarImagenes,
   useSubirImagenes,
 } from "./useProductos";
 
@@ -12,11 +13,27 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const subida = useSubirImagenes();
   const principal = useMarcarImagenPrincipal();
+  const reordenamiento = useReordenarImagenes();
   const eliminacion = useEliminarImagen();
   const imagenes = producto.imagenes_productos;
-  const errorMutation = [subida, principal, eliminacion].find(
+  const errorMutation = [subida, principal, reordenamiento, eliminacion].find(
     (mutation) => mutation.isError,
   );
+
+  const mover = (indice: number, direccion: -1 | 1) => {
+    const destino = indice + direccion;
+    if (indice <= 0 || destino <= 0 || destino >= imagenes.length) return;
+
+    const ordenadas = [...imagenes];
+    [ordenadas[indice], ordenadas[destino]] = [
+      ordenadas[destino],
+      ordenadas[indice],
+    ];
+    reordenamiento.mutate({
+      productoId: producto.id,
+      orden: ordenadas.map((imagen) => imagen.id),
+    });
+  };
 
   const seleccionar = (event: ChangeEvent<HTMLInputElement>) => {
     const archivos = Array.from(event.currentTarget.files ?? []);
@@ -56,12 +73,15 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
       )}
       {imagenes.length ? (
         <div className="admin-images__grid">
-          {imagenes.map((imagen) => (
+          {imagenes.map((imagen, index) => (
             <article className="admin-image" key={imagen.id}>
               <img src={imagen.url_imagen} alt={producto.nombre} />
               {imagen.es_imagen_principal && (
                 <span className="admin-image__principal">Principal</span>
               )}
+              <span className="admin-image__orden">
+                Posición {index + 1}
+              </span>
               <div>
                 <Button
                   type="button"
@@ -77,6 +97,28 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
                   }
                 >
                   Hacer principal
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={index === 0 || reordenamiento.isPending}
+                  onClick={() => mover(index, -1)}
+                  aria-label={`Subir ${producto.nombre}, posición ${index + 1}`}
+                >
+                  Subir
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={
+                    index === 0 ||
+                    index === imagenes.length - 1 ||
+                    reordenamiento.isPending
+                  }
+                  onClick={() => mover(index, 1)}
+                  aria-label={`Bajar ${producto.nombre}, posición ${index + 1}`}
+                >
+                  Bajar
                 </Button>
                 <Button
                   type="button"

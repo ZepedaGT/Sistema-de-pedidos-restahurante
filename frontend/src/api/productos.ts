@@ -180,6 +180,17 @@ export async function marcarImagenPrincipal(
   return data;
 }
 
+export async function reordenarImagenesProducto(
+  productoId: string,
+  orden: string[],
+) {
+  const { data } = await api.patch<Producto>(
+    `/admin/productos/${productoId}/imagenes/orden`,
+    { orden },
+  );
+  return data;
+}
+
 export async function eliminarImagenProducto(
   productoId: string,
   imagenId: string,

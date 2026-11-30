@@ -7,6 +7,7 @@ import {
   eliminarImagenProducto,
   listarProductos,
   marcarImagenPrincipal,
+  reordenarImagenesProducto,
   subirImagenesProducto,
 } from "../../api/productos";
 import { mensajeError as mensajeBase, ERRORES_ADMIN } from "../../api/errors";
@@ -102,6 +103,20 @@ export function useMarcarImagenPrincipal() {
       productoId: string;
       imagenId: string;
     }) => marcarImagenPrincipal(productoId, imagenId),
+    onSuccess: invalidar,
+  });
+}
+
+export function useReordenarImagenes() {
+  const invalidar = useInvalidarProductos();
+  return useMutation({
+    mutationFn: ({
+      productoId,
+      orden,
+    }: {
+      productoId: string;
+      orden: string[];
+    }) => reordenarImagenesProducto(productoId, orden),
     onSuccess: invalidar,
   });
 }

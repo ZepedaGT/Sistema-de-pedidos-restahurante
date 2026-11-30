@@ -259,6 +259,43 @@ export class ProductosService {
     return this.obtener(productoId, false);
   }
 
+  async reordenarImagenes(productoId: string, orden: string[]) {
+    await this.obtener(productoId, false);
+    const existentes = await this.prisma.imagenes_productos.findMany({
+      where: { producto_id: productoId },
+      select: { id: true, es_imagen_principal: true },
+    });
+
+    const idsExistentes = new Set(existentes.map((imagen) => imagen.id));
+    if (
+      orden.length !== existentes.length ||
+      new Set(orden).size !== existentes.length ||
+      orden.some((id) => !idsExistentes.has(id))
+    ) {
+      throw new BadRequestException(
+        'Envía cada imagen del producto una sola vez para cambiar el orden.',
+      );
+    }
+
+    const principal = existentes.find((imagen) => imagen.es_imagen_principal);
+    if (principal && orden[0] !== principal.id) {
+      throw new BadRequestException(
+        'La imagen principal debe mantenerse al inicio.',
+      );
+    }
+
+    await this.prisma.$transaction(
+      orden.map((id, indice) =>
+        this.prisma.imagenes_productos.updateMany({
+          where: { id, producto_id: productoId },
+          data: { orden_visualizacion: indice },
+        }),
+      ),
+    );
+
+    return this.obtener(productoId, false);
+  }
+
   async eliminarImagen(productoId: string, imagenId: string) {
     const imagen = await this.prisma.imagenes_productos.findFirst({
       where: { id: imagenId, producto_id: productoId },

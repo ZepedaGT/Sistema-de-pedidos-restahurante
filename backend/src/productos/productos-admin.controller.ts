@@ -15,6 +15,7 @@ import { CrearProductoDto } from './dto/crear-producto.dto';
 import { ActualizarProductoDto } from './dto/actualizar-producto.dto';
 import { ConsultaProductosDto } from './dto/consulta-productos.dto';
 import { AjustarStockDto } from './dto/ajustar-stock.dto';
+import { ReordenarImagenesDto } from './dto/reordenar-imagenes.dto';
 
 @ApiTags('Admin · Productos')
 @ApiBearerAuth('access-token')
@@ -85,6 +86,14 @@ export class ProductosAdminController {
     @Param('imagenId', ParseUUIDPipe) imagenId: string,
   ) {
     return this.productos.marcarPrincipal(id, imagenId);
+  }
+
+  @Patch(':id/imagenes/orden')
+  reordenarImagenes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReordenarImagenesDto,
+  ) {
+    return this.productos.reordenarImagenes(id, dto.orden);
   }
 
   @Delete(':id/imagenes/:imagenId')

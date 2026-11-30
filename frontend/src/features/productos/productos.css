@@ -385,8 +385,19 @@
   font-size: 9px;
 }
 
+.admin-image__orden {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  padding: 4px 6px;
+  background: rgba(21, 21, 21, 0.88);
+  color: #f0a3aa;
+  font-size: 9px;
+}
+
 .admin-image > div {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
   padding: 8px;
 }
