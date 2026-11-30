@@ -3,9 +3,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { mensajeError } from "../../api/errors";
 import { trackOrder } from "../../api/orders";
 import { Icon } from "../../components/ui/Icon";
 import type { PedidoResumen } from "../../types/orders";
+import { codigoPedido } from "../../utils/pedidos";
 
 const trackingSchema = z.object({
   numero_pedido: z.string().trim().min(3, "Escribe tu número de pedido."),
@@ -18,23 +20,13 @@ const currency = new Intl.NumberFormat("es-GT", {
   currency: "GTQ",
 });
 
-function getErrorMessage(error: unknown) {
-  const response = (error as { response?: { status?: number } } | undefined)
-    ?.response;
-  if (response?.status === 404)
-    return "No encontramos ese pedido. Revisa el número.";
-  if (!response)
-    return "No se pudo conectar con el servidor. Intenta de nuevo.";
-  return "No fue posible consultar el pedido. Intenta de nuevo.";
-}
-
 function OrderResult({ pedido }: { pedido: PedidoResumen }) {
   return (
     <article className="tracking-result" aria-live="polite">
       <div className="tracking-result__top">
         <div>
           <span className="eyebrow">PEDIDO</span>
-          <h3>{pedido.numero_pedido}</h3>
+          <h3>{codigoPedido(pedido.numero_pedido)}</h3>
         </div>
         <span className="status-pill">
           {pedido.estado.replaceAll("_", " ")}
@@ -127,7 +119,7 @@ export function OrderTrackingForm({
 
       {mutation.isError && (
         <p className="form-alert form-alert--error" role="alert">
-          {getErrorMessage(mutation.error)}
+          {mensajeError(mutation.error)}
         </p>
       )}
       {pedido && <OrderResult pedido={pedido} />}
