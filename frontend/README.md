@@ -12,8 +12,10 @@ npm ci
 npm run dev
 ```
 
-Configura `VITE_API_URL` en `.env` para apuntar al backend (por defecto
-`http://localhost:3000`), además de `VITE_SUPABASE_URL` y
+En desarrollo local, deja `VITE_API_URL` vacía en `.env` para que las
+solicitudes `/api` usen el proxy de Vite hacia `http://localhost:3000` (que
+elimina el prefijo `/api`). Para otros entornos puedes configurar
+`VITE_API_URL` con la URL del backend. Configura también `VITE_SUPABASE_URL` y
 `VITE_SUPABASE_ANON_KEY` para el flujo Google OAuth. Usa únicamente la clave
 anon/publicable en el frontend; nunca agregues una service-role key. Consulta
 `.env.example` como referencia.
