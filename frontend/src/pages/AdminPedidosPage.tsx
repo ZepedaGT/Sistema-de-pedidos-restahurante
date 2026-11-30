@@ -1,0 +1,272 @@
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router-dom";
+import { mensajeError } from "../api/errors";
+import { EstadoVacio } from "../components/ui/EstadoVacio";
+import { useAdminPedidos } from "../features/orders/useAdminPedidos";
+import type {
+  EstadoPedido,
+  PedidoAdmin,
+  PedidosAdminPaginados,
+} from "../types/orders";
+import { codigoPedido, fechaHora } from "../utils/pedidos";
+import "../features/orders/admin-pedidos.css";
+
+const currency = new Intl.NumberFormat("es-GT", {
+  style: "currency",
+  currency: "GTQ",
+});
+
+const ESTADOS: { value: EstadoPedido; label: string }[] = [
+  { value: "PENDIENTE", label: "Pendiente" },
+  { value: "CONFIRMADO", label: "Confirmado" },
+  { value: "PREPARANDO", label: "Preparando" },
+  { value: "LISTO", label: "Listo" },
+  { value: "EN_CAMINO", label: "En camino" },
+  { value: "ENTREGADO", label: "Entregado" },
+  { value: "CANCELADO", label: "Cancelado" },
+];
+
+export function AdminPedidosPage() {
+  const [estado, setEstado] = useState<EstadoPedido | "">("");
+  const [pagina, setPagina] = useState(1);
+  const [pedidoAbierto, setPedidoAbierto] = useState<string | null>(null);
+  const [ultimoResultado, setUltimoResultado] =
+    useState<PedidosAdminPaginados | null>(null);
+  const pedidos = useAdminPedidos({
+    estado: estado || undefined,
+    pagina,
+    limite: 15,
+  });
+
+  useEffect(() => {
+    if (pedidos.data && !pedidos.isPlaceholderData) {
+      setUltimoResultado(pedidos.data);
+    }
+  }, [pedidos.data, pedidos.isPlaceholderData]);
+
+  const resultado = pedidos.data ?? ultimoResultado;
+  const items = resultado?.items ?? [];
+  const totalPaginas = resultado?.total_paginas ?? 1;
+
+  const alternarDetalle = (id: string) => {
+    setPedidoAbierto((actual) => (actual === id ? null : id));
+  };
+
+  const abrirConTeclado = (
+    event: KeyboardEvent<HTMLTableRowElement>,
+    id: string,
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      alternarDetalle(id);
+    }
+  };
+
+  return (
+    <section className="admin-pedidos-page content-width">
+      <header className="page-heading admin-pedidos-heading">
+        <div>
+          <span className="eyebrow">ADMINISTRACIÓN</span>
+          <h1>
+            Pedidos<span className="heading-period">.</span>
+          </h1>
+          <p>Consulta pedidos, clientes, pagos y datos de entrega.</p>
+        </div>
+        <Link className="button button--secondary" to="/admin">
+          Productos
+        </Link>
+      </header>
+
+      <label className="field admin-pedidos-filtro">
+        <span>Filtrar por estado</span>
+        <select
+          value={estado}
+          onChange={(event) => {
+            setEstado(event.currentTarget.value as EstadoPedido | "");
+            setPagina(1);
+            setPedidoAbierto(null);
+          }}
+        >
+          <option value="">Todos los estados</option>
+          {ESTADOS.map((opcion) => (
+            <option key={opcion.value} value={opcion.value}>
+              {opcion.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {pedidos.isPending && !resultado && (
+        <div className="loading-state">Cargando pedidos…</div>
+      )}
+      {pedidos.isFetching && resultado && (
+        <p className="admin-pedidos-actualizando" role="status">
+          Actualizando pedidos…
+        </p>
+      )}
+      {pedidos.isError && (
+        <div className="form-alert form-alert--error" role="alert">
+          {mensajeError(pedidos.error)}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => void pedidos.refetch()}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <>
+          <div className="admin-pedidos-tabla-wrap">
+            <table className="admin-pedidos-tabla">
+              <thead>
+                <tr>
+                  <th>Pedido</th>
+                  <th>Cliente</th>
+                  <th>Fecha y hora</th>
+                  <th>Productos</th>
+                  <th>Total</th>
+                  <th>Estado</th>
+                  <th>Pago</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((pedido: PedidoAdmin) => {
+                  const cantidad = pedido.detalles_pedidos.reduce(
+                    (total, detalle) => total + detalle.cantidad,
+                    0,
+                  );
+                  const expandido = pedidoAbierto === pedido.id;
+                  return (
+                    <tr
+                      key={pedido.id}
+                      tabIndex={0}
+                      aria-expanded={expandido}
+                      aria-label={`Ver detalle del pedido ${codigoPedido(pedido.numero_pedido)}`}
+                      className={expandido ? "is-expanded" : ""}
+                      onClick={() => alternarDetalle(pedido.id)}
+                      onKeyDown={(event) => abrirConTeclado(event, pedido.id)}
+                    >
+                      <td>
+                        <strong>{codigoPedido(pedido.numero_pedido)}</strong>
+                      </td>
+                      <td>
+                        <span className="admin-pedidos-cliente">
+                          {pedido.usuarios.nombre_completo}
+                        </span>
+                        <span className="admin-pedidos-correo">
+                          {pedido.usuarios.correo}
+                        </span>
+                      </td>
+                      <td>{fechaHora(pedido.fecha_creacion)}</td>
+                      <td>{cantidad}</td>
+                      <td>{currency.format(Number(pedido.total))}</td>
+                      <td>
+                        <span className="admin-pedidos-estado">
+                          {pedido.estado.replaceAll("_", " ")}
+                        </span>
+                      </td>
+                      <td>{pedido.estado_pago.replaceAll("_", " ")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {items.map(
+            (pedido) =>
+              pedidoAbierto === pedido.id && (
+                <section
+                  className="admin-pedido-detalle"
+                  key={`detalle-${pedido.id}`}
+                  aria-label={`Detalle del pedido ${codigoPedido(pedido.numero_pedido)}`}
+                >
+                  <header>
+                    <div>
+                      <span className="eyebrow">DETALLE DEL PEDIDO</span>
+                      <h2>{codigoPedido(pedido.numero_pedido)}</h2>
+                    </div>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setPedidoAbierto(null)}
+                    >
+                      Cerrar
+                    </button>
+                  </header>
+                  <ul className="admin-pedido-detalle__productos">
+                    {pedido.detalles_pedidos.map((detalle, index) => (
+                      <li key={`${detalle.nombre_producto}-${index}`}>
+                        <span>
+                          {detalle.cantidad} × {detalle.nombre_producto}
+                        </span>
+                        <strong>
+                          {currency.format(Number(detalle.subtotal))}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="admin-pedido-direccion">
+                    <strong>Dirección de entrega</strong>
+                    <span>{pedido.direccion_entrega}</span>
+                    <span>
+                      {pedido.municipio_entrega},{" "}
+                      {pedido.departamento_entrega}
+                    </span>
+                    {pedido.referencias_entrega && (
+                      <span>Referencia: {pedido.referencias_entrega}</span>
+                    )}
+                    <span>Teléfono: {pedido.telefono_entrega}</span>
+                  </div>
+                </section>
+              ),
+          )}
+
+          <nav className="catalogo-paginacion" aria-label="Paginación pedidos">
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={pagina <= 1 || pedidos.isFetching}
+              onClick={() => {
+                setPagina((actual) => actual - 1);
+                setPedidoAbierto(null);
+              }}
+            >
+              Anterior
+            </button>
+            <span>
+              Página {resultado?.pagina ?? pagina} de {totalPaginas}
+            </span>
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={pagina >= totalPaginas || pedidos.isFetching}
+              onClick={() => {
+                setPagina((actual) => actual + 1);
+                setPedidoAbierto(null);
+              }}
+            >
+              Siguiente
+            </button>
+          </nav>
+        </>
+      )}
+
+      {pedidos.isSuccess &&
+        !pedidos.isPlaceholderData &&
+        items.length === 0 && (
+          <EstadoVacio
+            titulo="Aún no hay pedidos"
+            mensaje={
+              estado
+                ? "No hay pedidos con ese estado."
+                : "Los pedidos aparecerán aquí cuando se registren."
+            }
+          />
+        )}
+    </section>
+  );
+}
