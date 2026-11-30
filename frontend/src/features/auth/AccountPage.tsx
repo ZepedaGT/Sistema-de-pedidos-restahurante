@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import {
   login,
@@ -10,6 +10,7 @@ import {
   register,
   resolveGoogleProfile,
 } from "../../api/auth";
+import { ERRORES_LOGIN, ERRORES_REGISTRO, mensajeError } from "../../api/errors";
 import { getSupabaseClient, isSupabaseConfigured } from "../../api/supabase";
 import { Button } from "../../components/ui/Button";
 import { Icon } from "../../components/ui/Icon";
@@ -30,18 +31,6 @@ type LoginValues = z.infer<typeof loginSchema>;
 type RegisterValues = z.infer<typeof registerSchema>;
 type Mode = "login" | "register";
 
-function errorMessage(error: unknown) {
-  const status = (error as { response?: { status?: number } } | undefined)
-    ?.response?.status;
-  if (!status)
-    return "No se pudo conectar. Verifica tu conexión e intenta de nuevo.";
-  if (status === 401) return "Correo o contraseña incorrectos.";
-  if (status === 409) return "Ya existe una cuenta con ese correo.";
-  if (status === 429)
-    return "Demasiados intentos. Espera un momento y vuelve a probar.";
-  return "No fue posible completar la solicitud. Intenta de nuevo.";
-}
-
 export function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [notice, setNotice] = useState("");
@@ -52,6 +41,16 @@ export function AccountPage() {
   const refreshToken = useAuthStore((state) => state.refreshToken);
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (
+    location.state as {
+      from?: { pathname?: string; search?: string; hash?: string };
+    } | null
+  )?.from;
+  const returnTo =
+    from?.pathname?.startsWith("/") && !from.pathname.startsWith("//")
+      ? `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`
+      : "/";
 
   const loginForm = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -72,7 +71,7 @@ export function AccountPage() {
     }) => {
       saveSession(account, access_token, refresh_token, expires_at);
       setNotice("");
-      navigate("/pedidos");
+      navigate(returnTo, { replace: true });
     },
   });
 
@@ -87,7 +86,7 @@ export function AccountPage() {
     }) => {
       if (access_token) {
         saveSession(account, access_token, refresh_token, expires_at);
-        navigate("/pedidos");
+        navigate(returnTo, { replace: true });
         return;
       }
       setNotice(
@@ -171,7 +170,7 @@ export function AccountPage() {
         session.refresh_token,
         session.expires_at ?? null,
       );
-      navigate("/pedidos");
+      navigate(returnTo, { replace: true });
     };
 
     void completeGoogleSignIn().catch(() => {
@@ -185,12 +184,16 @@ export function AccountPage() {
     return () => {
       active = false;
     };
-  }, [navigate, saveSession]);
+  }, [navigate, returnTo, saveSession]);
 
   const pending =
     loginMutation.isPending ||
     registerMutation.isPending ||
     googleMutation.isPending;
+
+  if (usuario && from?.pathname) {
+    return <Navigate to={returnTo} replace />;
+  }
 
   if (usuario) {
     return (
@@ -342,7 +345,7 @@ export function AccountPage() {
             </label>
             {loginMutation.isError && (
               <p className="form-alert form-alert--error" role="alert">
-                {errorMessage(loginMutation.error)}
+                {mensajeError(loginMutation.error, ERRORES_LOGIN)}
               </p>
             )}
             {notice && (
@@ -411,7 +414,7 @@ export function AccountPage() {
             </label>
             {registerMutation.isError && (
               <p className="form-alert form-alert--error" role="alert">
-                {errorMessage(registerMutation.error)}
+                {mensajeError(registerMutation.error, ERRORES_REGISTRO)}
               </p>
             )}
             {notice && (
