@@ -1,7 +1,9 @@
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  Allow,
   IsArray,
+  IsEmail,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -11,6 +13,7 @@ import {
   Matches,
   Max,
   MaxLength,
+  MinLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -20,6 +23,9 @@ import { metodo_pago } from '@prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+const normalizarCorreo = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class ItemPedidoDto {
   @ApiProperty({ example: 'f5f0f3ae-a8e3-4f69-9365-a989a9eb7c52' })
@@ -32,9 +38,51 @@ export class ItemPedidoDto {
   @Min(1)
   @Max(50)
   cantidad!: number;
+
+  @Allow()
+  precio?: unknown;
+
+  @Allow()
+  precio_unitario?: unknown;
+
+  @Allow()
+  subtotal?: unknown;
+
+  @Allow()
+  total?: unknown;
+
+  @Allow()
+  descuento?: unknown;
 }
 
 export class CrearPedidoDto {
+  @Allow()
+  precio?: unknown;
+
+  @Allow()
+  subtotal?: unknown;
+
+  @Allow()
+  total?: unknown;
+
+  @Allow()
+  descuento?: unknown;
+
+  @ApiPropertyOptional({ example: 'Ana García' })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  @Transform(trim)
+  nombre_cliente?: string;
+
+  @ApiPropertyOptional({ example: 'ana@example.com' })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(255)
+  @Transform(normalizarCorreo)
+  correo_cliente?: string;
+
   @ApiPropertyOptional({ example: '48df5979-29bf-4c0a-a73a-0f943c250b01' })
   @IsOptional()
   @IsUUID()

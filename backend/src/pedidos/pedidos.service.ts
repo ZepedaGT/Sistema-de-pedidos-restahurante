@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isEmail } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioSesion } from '../auth/auth.service';
@@ -30,6 +31,9 @@ const PEDIDO_ADMIN_SELECT = {
   direccion_entrega: true,
   referencias_entrega: true,
   telefono_entrega: true,
+  usuario_id: true,
+  nombre_cliente: true,
+  correo_cliente: true,
   usuarios: {
     select: { id: true, nombre_completo: true, correo: true },
   },
@@ -42,14 +46,44 @@ const PEDIDO_ADMIN_SELECT = {
 export class PedidosService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async crear(dto: CrearPedidoDto, usuario: UsuarioSesion) {
+  async crear(dto: CrearPedidoDto, usuario: UsuarioSesion | null) {
+    if (
+      new Set(dto.items.map((item) => item.producto_id)).size !==
+      dto.items.length
+    ) {
+      throw new BadRequestException(
+        'No repitas un producto en la lista del pedido.',
+      );
+    }
+
+    const cliente = usuario
+      ? {
+          nombre: usuario.nombre_completo,
+          correo: usuario.correo.trim().toLowerCase(),
+        }
+      : this.validarDatosInvitado(dto);
+
     for (let intento = 1; intento <= 5; intento += 1) {
       try {
-        return await this.crearEnTransaccion(
+        const pedido = await this.crearEnTransaccion(
           dto,
           usuario,
-          generarNumeroPedido(intento <= 3 ? 4 : 5),
+          cliente,
+          generarNumeroPedido(4),
         );
+        if (usuario) {
+          return {
+            id: pedido.id,
+            numero_pedido: pedido.numero_pedido,
+            estado: pedido.estado,
+            estado_pago: pedido.estado_pago,
+            subtotal: pedido.subtotal,
+            total: pedido.total,
+            fecha_creacion: pedido.fecha_creacion,
+            detalles_pedidos: pedido.detalles_pedidos,
+          };
+        }
+        return pedido;
       } catch (error) {
         if (!this.esColisionNumeroPedido(error) || intento === 5) {
           throw error;
@@ -58,6 +92,24 @@ export class PedidosService {
     }
 
     throw new Error('No fue posible asignar un número al pedido.');
+  }
+
+  private validarDatosInvitado(dto: CrearPedidoDto) {
+    const nombre = dto.nombre_cliente?.trim();
+    const correo = dto.correo_cliente?.trim().toLowerCase();
+    if (
+      !nombre ||
+      nombre.length < 2 ||
+      nombre.length > 160 ||
+      !correo ||
+      correo.length > 255 ||
+      !isEmail(correo)
+    ) {
+      throw new BadRequestException(
+        'Indica un nombre válido y un correo válido para el pedido.',
+      );
+    }
+    return { nombre, correo };
   }
 
   private esColisionNumeroPedido(error: unknown): boolean {
@@ -76,7 +128,8 @@ export class PedidosService {
 
   private crearEnTransaccion(
     dto: CrearPedidoDto,
-    usuario: UsuarioSesion,
+    usuario: UsuarioSesion | null,
+    cliente: { nombre: string; correo: string },
     numeroPedido: string,
   ) {
     const idsProductos = [
@@ -91,6 +144,7 @@ export class PedidosService {
           codigo_producto: true,
           nombre: true,
           precio: true,
+          existencia: true,
         },
       });
 
@@ -109,6 +163,11 @@ export class PedidosService {
         if (!producto) {
           throw new BadRequestException('Producto no disponible');
         }
+        if (producto.existencia < item.cantidad) {
+          throw new BadRequestException(
+            `Existencia insuficiente para ${producto.nombre}. Disponible: ${producto.existencia}.`,
+          );
+        }
 
         const precio = producto.precio;
         const totalDetalle = precio.mul(item.cantidad);
@@ -124,11 +183,12 @@ export class PedidosService {
         };
       });
 
-      const direccion = dto.direccion_id
-        ? await tx.direcciones.findFirst({
-            where: { id: dto.direccion_id, usuario_id: usuario.id },
-          })
-        : null;
+      const direccion =
+        dto.direccion_id && usuario
+          ? await tx.direcciones.findFirst({
+              where: { id: dto.direccion_id, usuario_id: usuario.id },
+            })
+          : null;
 
       if (dto.direccion_id && !direccion) {
         throw new NotFoundException('Dirección no encontrada');
@@ -160,7 +220,9 @@ export class PedidosService {
       const pedido = await tx.pedidos.create({
         data: {
           numero_pedido: numeroPedido,
-          usuario_id: usuario.id,
+          usuario_id: usuario?.id ?? null,
+          nombre_cliente: cliente.nombre,
+          correo_cliente: cliente.correo,
           direccion_id: direccion?.id ?? null,
           horario_entrega_id: dto.horario_entrega_id ?? null,
           departamento_entrega: departamento,
@@ -185,9 +247,51 @@ export class PedidosService {
           subtotal: true,
           total: true,
           fecha_creacion: true,
+          token_seguimiento: true,
           detalles_pedidos: { select: DETALLE_SELECT },
         },
       });
+
+      for (const item of dto.items) {
+        const actualizacion = await tx.productos.updateMany({
+          where: {
+            id: item.producto_id,
+            estado: 'ACTIVO',
+            existencia: { gte: item.cantidad },
+          },
+          data: {
+            existencia: { decrement: item.cantidad },
+            fecha_modificacion: new Date(),
+          },
+        });
+        if (actualizacion.count !== 1) {
+          throw new BadRequestException(
+            'La existencia de un producto cambió. Actualiza el carrito e intenta de nuevo.',
+          );
+        }
+
+        const productoActualizado = await tx.productos.findUnique({
+          where: { id: item.producto_id },
+          select: { existencia: true },
+        });
+        if (productoActualizado?.existencia === 0) {
+          await tx.productos.update({
+            where: { id: item.producto_id },
+            data: { estado: 'AGOTADO' },
+          });
+        }
+
+        await tx.movimientos_inventario.create({
+          data: {
+            producto_id: item.producto_id,
+            pedido_referencia_id: pedido.id,
+            tipo_movimiento: 'SALIDA',
+            cantidad: item.cantidad,
+            motivo: `Pedido ${numeroPedido}`,
+            usuario_responsable_id: usuario?.id ?? null,
+          },
+        });
+      }
 
       return pedido;
     });
@@ -220,9 +324,9 @@ export class PedidosService {
     };
   }
 
-  async seguimiento(numeroPedido: string) {
-    const pedido = await this.prisma.pedidos.findUnique({
-      where: { numero_pedido: numeroPedido },
+  async seguimiento(numeroPedido: string, token: string) {
+    const pedido = await this.prisma.pedidos.findFirst({
+      where: { numero_pedido: numeroPedido, token_seguimiento: token },
       select: {
         numero_pedido: true,
         estado: true,
@@ -233,7 +337,7 @@ export class PedidosService {
       },
     });
 
-    if (!pedido) throw new NotFoundException('Pedido no encontrado');
+    if (!pedido) throw new NotFoundException('Pedido no encontrado.');
     return pedido;
   }
 

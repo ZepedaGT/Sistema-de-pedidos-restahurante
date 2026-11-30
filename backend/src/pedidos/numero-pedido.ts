@@ -7,7 +7,8 @@ export function generarNumeroPedido(longitud = 4): string {
     throw new RangeError('La longitud debe ser un entero positivo.');
   }
 
-  return Array.from({ length: longitud }, () =>
-    ALFABETO[randomInt(0, ALFABETO.length)],
+  return Array.from(
+    { length: longitud },
+    () => ALFABETO[randomInt(0, ALFABETO.length)],
   ).join('');
 }
