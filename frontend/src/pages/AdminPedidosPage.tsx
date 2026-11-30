@@ -1,8 +1,10 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { mensajeError } from "../api/errors";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { useAdminPedidos } from "../features/orders/useAdminPedidos";
+import { useAuthStore } from "../store/authStore";
 import type {
   EstadoPedido,
   PedidoAdmin,
@@ -27,24 +29,26 @@ const ESTADOS: { value: EstadoPedido; label: string }[] = [
 ];
 
 export function AdminPedidosPage() {
+  const queryClient = useQueryClient();
+  const usuarioId = useAuthStore((state) => state.usuario?.id);
   const [estado, setEstado] = useState<EstadoPedido | "">("");
   const [pagina, setPagina] = useState(1);
   const [pedidoAbierto, setPedidoAbierto] = useState<string | null>(null);
-  const [ultimoResultado, setUltimoResultado] =
-    useState<PedidosAdminPaginados | null>(null);
   const pedidos = useAdminPedidos({
     estado: estado || undefined,
     pagina,
     limite: 15,
   });
 
-  useEffect(() => {
-    if (pedidos.data && !pedidos.isPlaceholderData) {
-      setUltimoResultado(pedidos.data);
-    }
-  }, [pedidos.data, pedidos.isPlaceholderData]);
-
-  const resultado = pedidos.data ?? ultimoResultado;
+  const resultadosEnCache = queryClient.getQueriesData<PedidosAdminPaginados>({
+    queryKey: ["admin-pedidos", usuarioId],
+  });
+  const resultado =
+    pedidos.data ??
+    resultadosEnCache.reduce<PedidosAdminPaginados | null>(
+      (ultimo, [, data]) => data ?? ultimo,
+      null,
+    );
   const items = resultado?.items ?? [];
   const totalPaginas = resultado?.total_paginas ?? 1;
 
@@ -153,11 +157,24 @@ export function AdminPedidosPage() {
                         <strong>{codigoPedido(pedido.numero_pedido)}</strong>
                       </td>
                       <td>
+                        {pedido.usuario_id === null && (
+                          <span className="admin-pedidos-invitado">
+                            Invitado
+                          </span>
+                        )}
                         <span className="admin-pedidos-cliente">
-                          {pedido.usuarios.nombre_completo}
+                          {pedido.usuario_id === null
+                            ? pedido.nombre_cliente ?? "Cliente invitado"
+                            : pedido.usuarios?.nombre_completo ??
+                              pedido.nombre_cliente ??
+                              "Cliente"}
                         </span>
                         <span className="admin-pedidos-correo">
-                          {pedido.usuarios.correo}
+                          {pedido.usuario_id === null
+                            ? pedido.correo_cliente ?? "Sin correo"
+                            : pedido.usuarios?.correo ??
+                              pedido.correo_cliente ??
+                              "Sin correo"}
                         </span>
                       </td>
                       <td>{fechaHora(pedido.fecha_creacion)}</td>

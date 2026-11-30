@@ -81,6 +81,17 @@
   display: block;
 }
 
+.admin-pedidos-invitado {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 3px 6px;
+  border: 1px solid rgba(214, 40, 57, 0.4);
+  color: #f0a3aa;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .admin-pedidos-cliente {
   color: var(--color-text);
   font-weight: 600;
