@@ -11,7 +11,8 @@ type IconName =
   | "loader"
   | "logout"
   | "search"
-  | "chevron";
+  | "chevron"
+  | "shoppingCart";
 
 const paths: Record<IconName, ReactNode> = {
   home: (
@@ -69,6 +70,13 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   chevron: <path d="m9 18 6-6-6-6" />,
+  shoppingCart: (
+    <>
+      <circle cx="9" cy="20" r="1" />
+      <circle cx="19" cy="20" r="1" />
+      <path d="M2 3h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 1.9-1.4L22 8H5" />
+    </>
+  ),
 };
 
 interface IconProps extends SVGProps<SVGSVGElement> {
