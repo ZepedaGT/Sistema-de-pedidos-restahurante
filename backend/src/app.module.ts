@@ -7,7 +7,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PedidosModule } from './pedidos/pedidos.module';
-// import { ProductosModule } from './productos/productos.module';
+import { ProductosModule } from './productos/productos.module';
 
 @Module({
   imports: [
@@ -16,7 +16,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
     PrismaModule,
     AuthModule,
     PedidosModule,
-    // ProductosModule,
+    ProductosModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
