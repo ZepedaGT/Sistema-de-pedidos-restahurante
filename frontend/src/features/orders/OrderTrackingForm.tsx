@@ -3,12 +3,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { mensajeError } from "../../api/errors";
 import { trackOrder } from "../../api/orders";
 import { Icon } from "../../components/ui/Icon";
 import type { PedidoResumen } from "../../types/orders";
+import { codigoPedido } from "../../utils/pedidos";
 
 const trackingSchema = z.object({
   numero_pedido: z.string().trim().min(3, "Escribe tu número de pedido."),
+  token_seguimiento: z.string().uuid("Escribe un token de seguimiento válido."),
 });
 
 type TrackingValues = z.infer<typeof trackingSchema>;
@@ -18,23 +21,13 @@ const currency = new Intl.NumberFormat("es-GT", {
   currency: "GTQ",
 });
 
-function getErrorMessage(error: unknown) {
-  const response = (error as { response?: { status?: number } } | undefined)
-    ?.response;
-  if (response?.status === 404)
-    return "No encontramos ese pedido. Revisa el número.";
-  if (!response)
-    return "No se pudo conectar con el servidor. Intenta de nuevo.";
-  return "No fue posible consultar el pedido. Intenta de nuevo.";
-}
-
 function OrderResult({ pedido }: { pedido: PedidoResumen }) {
   return (
     <article className="tracking-result" aria-live="polite">
       <div className="tracking-result__top">
         <div>
           <span className="eyebrow">PEDIDO</span>
-          <h3>{pedido.numero_pedido}</h3>
+          <h3>{codigoPedido(pedido.numero_pedido)}</h3>
         </div>
         <span className="status-pill">
           {pedido.estado.replaceAll("_", " ")}
@@ -61,8 +54,10 @@ function OrderResult({ pedido }: { pedido: PedidoResumen }) {
 
 export function OrderTrackingForm({
   initialOrderNumber = "",
+  initialToken = "",
 }: {
   initialOrderNumber?: string;
+  initialToken?: string;
 }) {
   const [pedido, setPedido] = useState<PedidoResumen | null>(null);
   const mutation = useMutation({
@@ -75,12 +70,18 @@ export function OrderTrackingForm({
     formState: { errors },
   } = useForm<TrackingValues>({
     resolver: zodResolver(trackingSchema),
-    defaultValues: { numero_pedido: initialOrderNumber },
+    defaultValues: {
+      numero_pedido: initialOrderNumber,
+      token_seguimiento: initialToken,
+    },
   });
 
-  const onSubmit = handleSubmit(({ numero_pedido }) => {
+  const onSubmit = handleSubmit(({ numero_pedido, token_seguimiento }) => {
     setPedido(null);
-    mutation.mutate(numero_pedido);
+    mutation.mutate({
+      numero: numero_pedido,
+      token: token_seguimiento,
+    });
   });
 
   return (
@@ -92,7 +93,7 @@ export function OrderTrackingForm({
         <div>
           <span className="eyebrow">SEGUIMIENTO</span>
           <h2>¿Dónde va tu pedido?</h2>
-          <p>Consulta su estado con el número que recibiste al confirmar.</p>
+          <p>Consulta su estado con el número y el token del enlace recibido.</p>
         </div>
       </div>
 
@@ -107,6 +108,19 @@ export function OrderTrackingForm({
           />
           {errors.numero_pedido && (
             <span className="field-error">{errors.numero_pedido.message}</span>
+          )}
+        </label>
+        <label className="field">
+          <span>Token de seguimiento</span>
+          <input
+            autoComplete="off"
+            aria-invalid={Boolean(errors.token_seguimiento)}
+            {...register("token_seguimiento")}
+          />
+          {errors.token_seguimiento && (
+            <span className="field-error">
+              {errors.token_seguimiento.message}
+            </span>
           )}
         </label>
         <button
@@ -127,7 +141,7 @@ export function OrderTrackingForm({
 
       {mutation.isError && (
         <p className="form-alert form-alert--error" role="alert">
-          {getErrorMessage(mutation.error)}
+          {mensajeError(mutation.error)}
         </p>
       )}
       {pedido && <OrderResult pedido={pedido} />}

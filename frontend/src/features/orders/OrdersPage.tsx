@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { mensajeError } from "../../api/errors";
 import { getMyOrders } from "../../api/orders";
 import { Icon } from "../../components/ui/Icon";
 import { useAuthStore } from "../../store/authStore";
+import { codigoPedido, fechaHora } from "../../utils/pedidos";
 
 const currency = new Intl.NumberFormat("es-GT", {
   style: "currency",
@@ -52,8 +54,7 @@ export function OrdersPage() {
       )}
       {query.isError && (
         <div className="form-alert form-alert--error" role="alert">
-          No fue posible cargar el historial. Verifica tu sesión e intenta de
-          nuevo.
+          {mensajeError(query.error)}
           <button className="text-button" onClick={() => void query.refetch()}>
             Reintentar
           </button>
@@ -84,17 +85,14 @@ export function OrdersPage() {
               <div className="order-card__head">
                 <div>
                   <span className="eyebrow">NÚMERO DE PEDIDO</span>
-                  <h2>{order.numero_pedido}</h2>
+                  <h2>{codigoPedido(order.numero_pedido)}</h2>
                 </div>
                 <span className="status-pill">
                   {order.estado.replaceAll("_", " ")}
                 </span>
               </div>
               <p className="order-card__date">
-                {new Intl.DateTimeFormat("es-GT", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }).format(new Date(order.fecha_creacion))}
+                {fechaHora(order.fecha_creacion)}
               </p>
               <ul className="tracking-items">
                 {order.detalles_pedidos.map((item, index) => (
@@ -110,12 +108,6 @@ export function OrdersPage() {
                 <span>Pago · {order.estado_pago.replaceAll("_", " ")}</span>
                 <strong>{currency.format(Number(order.total))}</strong>
               </div>
-              <Link
-                className="order-card__track"
-                to={`/?pedido=${encodeURIComponent(order.numero_pedido)}#seguimiento`}
-              >
-                Seguir pedido <Icon name="arrow" size={16} />
-              </Link>
             </article>
           ))}
         </div>
