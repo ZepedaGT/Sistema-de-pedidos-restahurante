@@ -143,7 +143,10 @@ model movimientos_inventario {
 model pedidos {
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   numero_pedido          String                   @unique @db.VarChar(40)
-  usuario_id             String                   @db.Uuid
+  usuario_id             String?                  @db.Uuid
+  nombre_cliente         String?                  @db.VarChar(160)
+  correo_cliente         String?                  @db.VarChar(255)
+  token_seguimiento      String                   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   direccion_id           String?                  @db.Uuid
   horario_entrega_id     String?                  @db.Uuid
   departamento_entrega   String                   @db.VarChar(100)
@@ -165,7 +168,7 @@ model pedidos {
   movimientos_inventario movimientos_inventario[]
   direcciones            direcciones?             @relation(fields: [direccion_id], references: [id], onUpdate: NoAction)
   horarios_entrega       horarios_entrega?        @relation(fields: [horario_entrega_id], references: [id], onUpdate: NoAction)
-  usuarios               usuarios                 @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
+  usuarios               usuarios?                @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
 
   @@index([estado], map: "idx_pedidos_estado")
   @@index([fecha_creacion(sort: Desc)], map: "idx_pedidos_fecha")
