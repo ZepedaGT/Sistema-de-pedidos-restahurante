@@ -80,20 +80,20 @@ export class ProductosAdminController {
     return this.productos.agregarImagenes(id, imagenes);
   }
 
-  @Patch(':id/imagenes/:imagenId/principal')
-  marcarPrincipal(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Param('imagenId', ParseUUIDPipe) imagenId: string,
-  ) {
-    return this.productos.marcarPrincipal(id, imagenId);
-  }
-
   @Patch(':id/imagenes/orden')
   reordenarImagenes(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReordenarImagenesDto,
   ) {
     return this.productos.reordenarImagenes(id, dto.orden);
+  }
+
+  @Patch(':id/imagenes/:imagenId/principal')
+  marcarPrincipal(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('imagenId', ParseUUIDPipe) imagenId: string,
+  ) {
+    return this.productos.marcarPrincipal(id, imagenId);
   }
 
   @Delete(':id/imagenes/:imagenId')
