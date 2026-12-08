@@ -50,14 +50,7 @@ export class ProductosAdminController {
     return this.productos.desactivar(id);
   }
 
-  @Post(':id/stock')
-  ajustarStock(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AjustarStockDto,
-    @Req() req: Request & { user: UsuarioSesion },
-  ) {
-    return this.productos.ajustarStock(id, dto, req.user.id);
-  }
+ 
 
   @Post(':id/imagenes')
   @ApiConsumes('multipart/form-data')
