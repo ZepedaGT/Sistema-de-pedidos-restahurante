@@ -131,6 +131,6 @@ export function useEliminarImagen() {
       productoId: string;
       imagenId: string;
     }) => eliminarImagenProducto(productoId, imagenId),
-    onSuccess: invalidar,
+    onSettled: invalidar,
   });
 }

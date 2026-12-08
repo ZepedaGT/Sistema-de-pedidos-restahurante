@@ -148,48 +148,6 @@ export class ProductosService {
     return { mensaje: 'Producto desactivado. Ya no aparece en el catálogo.' };
   }
 
-  async ajustarStock(id: string, dto: AjustarStockDto, usuarioId: string) {
-    await this.obtener(id, false);
-
-    await this.prisma.$transaction(async (tx) => {
-      const actual = await tx.productos.findUniqueOrThrow({
-        where: { id },
-        select: { existencia: true, estado: true },
-      });
-
-      const delta = dto.tipo_movimiento === 'ENTRADA' ? dto.cantidad : -dto.cantidad;
-      const nueva = actual.existencia + delta;
-      if (nueva < 0) {
-        throw new BadRequestException(
-          `Existencia insuficiente. Disponible: ${actual.existencia}.`,
-        );
-      }
-
-      let estado = actual.estado;
-      if (nueva === 0 && estado === estado_producto.ACTIVO) {
-        estado = estado_producto.AGOTADO;
-      } else if (nueva > 0 && estado === estado_producto.AGOTADO) {
-        estado = estado_producto.ACTIVO;
-      }
-
-      await tx.productos.update({
-        where: { id },
-        data: { existencia: nueva, estado, fecha_modificacion: new Date() },
-      });
-
-      await tx.movimientos_inventario.create({
-        data: {
-          producto_id: id,
-          tipo_movimiento: dto.tipo_movimiento,
-          cantidad: dto.cantidad,
-          motivo: dto.motivo ?? null,
-          usuario_responsable_id: usuarioId,
-        },
-      });
-    });
-
-    return this.obtener(id, false);
-  }
 
   // ---------- Imágenes ----------
 
@@ -199,37 +157,42 @@ export class ProductosService {
     }
     await this.obtener(productoId, false);
 
-    const existentes = await this.prisma.imagenes_productos.findMany({
-      where: { producto_id: productoId },
-      select: { es_imagen_principal: true, orden_visualizacion: true },
-    });
-    if (existentes.length + archivos.length > MAX_IMAGENES) {
-      throw new BadRequestException(
-        `Máximo ${MAX_IMAGENES} imágenes por producto (ya tiene ${existentes.length}).`,
-      );
-    }
-
-    const hayPrincipal = existentes.some((i) => i.es_imagen_principal);
-    const maxOrden = existentes.reduce((m, i) => Math.max(m, i.orden_visualizacion), -1);
-
     const subidas: { url: string; path: string }[] = [];
     try {
       for (const archivo of archivos) {
         subidas.push(await this.storage.subir(productoId, archivo));
       }
-      await this.prisma.$transaction(
-        subidas.map((s, i) =>
-          this.prisma.imagenes_productos.create({
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM public.productos WHERE id = ${productoId}::uuid FOR UPDATE`,
+        );
+        const existentes = await tx.imagenes_productos.findMany({
+          where: { producto_id: productoId },
+          select: { es_imagen_principal: true, orden_visualizacion: true },
+        });
+        if (existentes.length + subidas.length > MAX_IMAGENES) {
+          throw new BadRequestException(
+            `Máximo ${MAX_IMAGENES} imágenes por producto (ya tiene ${existentes.length}).`,
+          );
+        }
+
+        const hayPrincipal = existentes.some((imagen) => imagen.es_imagen_principal);
+        const maxOrden = existentes.reduce(
+          (maximo, imagen) => Math.max(maximo, imagen.orden_visualizacion),
+          -1,
+        );
+        for (const [indice, subida] of subidas.entries()) {
+          await tx.imagenes_productos.create({
             data: {
               producto_id: productoId,
-              url_imagen: s.url,
-              identificador_cloudinary: s.path,
-              es_imagen_principal: !hayPrincipal && i === 0,
-              orden_visualizacion: maxOrden + 1 + i,
+              url_imagen: subida.url,
+              identificador_cloudinary: subida.path,
+              es_imagen_principal: !hayPrincipal && indice === 0,
+              orden_visualizacion: maxOrden + 1 + indice,
             },
-          }),
-        ),
-      );
+          });
+        }
+      });
     } catch (error) {
       // Si algo falla, no dejar archivos huérfanos en Cloudinary.
       await this.storage.eliminar(subidas.map((s) => s.path));
@@ -240,84 +203,114 @@ export class ProductosService {
   }
 
   async marcarPrincipal(productoId: string, imagenId: string) {
-    const imagen = await this.prisma.imagenes_productos.findFirst({
-      where: { id: imagenId, producto_id: productoId },
-      select: { id: true },
-    });
-    if (!imagen) throw new NotFoundException('Imagen no encontrada.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM public.productos WHERE id = ${productoId}::uuid FOR UPDATE`,
+      );
+      const imagenes = await tx.imagenes_productos.findMany({
+        where: { producto_id: productoId },
+        select: { id: true, orden_visualizacion: true },
+        orderBy: { orden_visualizacion: 'asc' },
+      });
+      if (!imagenes.some((imagen) => imagen.id === imagenId)) {
+        throw new NotFoundException('Imagen no encontrada.');
+      }
 
-    await this.prisma.$transaction([
-      this.prisma.imagenes_productos.updateMany({
+      const ordenadas = [
+        imagenes.find((imagen) => imagen.id === imagenId)!,
+        ...imagenes.filter((imagen) => imagen.id !== imagenId),
+      ];
+      await tx.imagenes_productos.updateMany({
         where: { producto_id: productoId },
         data: { es_imagen_principal: false },
-      }),
-      this.prisma.imagenes_productos.update({
-        where: { id: imagenId },
-        data: { es_imagen_principal: true },
-      }),
-    ]);
+      });
+      for (const [indice, imagen] of ordenadas.entries()) {
+        await tx.imagenes_productos.update({
+          where: { id: imagen.id },
+          data: {
+            es_imagen_principal: indice === 0,
+            orden_visualizacion: indice,
+          },
+        });
+      }
+    });
     return this.obtener(productoId, false);
   }
 
   async reordenarImagenes(productoId: string, orden: string[]) {
-    await this.obtener(productoId, false);
-    const existentes = await this.prisma.imagenes_productos.findMany({
-      where: { producto_id: productoId },
-      select: { id: true, es_imagen_principal: true },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM public.productos WHERE id = ${productoId}::uuid FOR UPDATE`,
+      );
+      const existentes = await tx.imagenes_productos.findMany({
+        where: { producto_id: productoId },
+        select: { id: true },
+      });
+
+      const idsExistentes = new Set(existentes.map((imagen) => imagen.id));
+      if (
+        orden.length !== existentes.length ||
+        new Set(orden).size !== existentes.length ||
+        orden.some((id) => !idsExistentes.has(id))
+      ) {
+        throw new BadRequestException(
+          'Envía cada imagen del producto una sola vez para cambiar el orden.',
+        );
+      }
+
+      await tx.imagenes_productos.updateMany({
+        where: { producto_id: productoId },
+        data: { es_imagen_principal: false },
+      });
+      for (const [indice, id] of orden.entries()) {
+        await tx.imagenes_productos.update({
+          where: { id },
+          data: {
+            orden_visualizacion: indice,
+            es_imagen_principal: indice === 0,
+          },
+        });
+      }
     });
-
-    const idsExistentes = new Set(existentes.map((imagen) => imagen.id));
-    if (
-      orden.length !== existentes.length ||
-      new Set(orden).size !== existentes.length ||
-      orden.some((id) => !idsExistentes.has(id))
-    ) {
-      throw new BadRequestException(
-        'Envía cada imagen del producto una sola vez para cambiar el orden.',
-      );
-    }
-
-    const principal = existentes.find((imagen) => imagen.es_imagen_principal);
-    if (principal && orden[0] !== principal.id) {
-      throw new BadRequestException(
-        'La imagen principal debe mantenerse al inicio.',
-      );
-    }
-
-    await this.prisma.$transaction(
-      orden.map((id, indice) =>
-        this.prisma.imagenes_productos.updateMany({
-          where: { id, producto_id: productoId },
-          data: { orden_visualizacion: indice },
-        }),
-      ),
-    );
 
     return this.obtener(productoId, false);
   }
 
   async eliminarImagen(productoId: string, imagenId: string) {
-    const imagen = await this.prisma.imagenes_productos.findFirst({
-      where: { id: imagenId, producto_id: productoId },
-    });
-    if (!imagen) throw new NotFoundException('Imagen no encontrada.');
-
-    await this.prisma.imagenes_productos.delete({ where: { id: imagenId } });
-    await this.storage.eliminar([imagen.identificador_cloudinary]);
-
-    if (imagen.es_imagen_principal) {
-      const siguiente = await this.prisma.imagenes_productos.findFirst({
-        where: { producto_id: productoId },
-        orderBy: { orden_visualizacion: 'asc' },
-        select: { id: true },
+    const imagen = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM public.productos WHERE id = ${productoId}::uuid FOR UPDATE`,
+      );
+      const actual = await tx.imagenes_productos.findFirst({
+        where: { id: imagenId, producto_id: productoId },
       });
-      if (siguiente) {
-        await this.prisma.imagenes_productos.update({
-          where: { id: siguiente.id },
-          data: { es_imagen_principal: true },
+      if (!actual) throw new NotFoundException('Imagen no encontrada.');
+
+      const restantes = await tx.imagenes_productos.findMany({
+        where: { producto_id: productoId, id: { not: imagenId } },
+        select: {
+          id: true,
+          orden_visualizacion: true,
+          es_imagen_principal: true,
+        },
+        orderBy: { orden_visualizacion: 'asc' },
+      });
+      await tx.imagenes_productos.delete({ where: { id: imagenId } });
+
+      const principal =
+        restantes.find((item) => item.es_imagen_principal) ?? restantes[0];
+      for (const [indice, restante] of restantes.entries()) {
+        await tx.imagenes_productos.update({
+          where: { id: restante.id },
+          data: {
+            orden_visualizacion: indice,
+            es_imagen_principal: restante.id === principal?.id,
+          },
         });
       }
-    }
+      return actual;
+    });
+    await this.storage.eliminar([imagen.identificador_cloudinary]);
     return this.obtener(productoId, false);
   }
 }

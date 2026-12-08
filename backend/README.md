@@ -62,6 +62,12 @@ does not run this SQL automatically. It preserves each existing `usuarios.id`.
 Prisma links a confirmed Supabase email to an existing local profile without
 changing its role; newly provisioned profiles are always `CLIENTE`.
 
+Apply `prisma/manual-migrations/20261207_enforce_product_image_primary.sql`
+separately before deploying image management changes. It normalizes existing
+image positions, enforces at most one principal image with a unique partial
+index, and validates at commit that every product with images has exactly one.
+Products without images remain valid.
+
 ### Google OAuth
 
 1. In Supabase Authentication, enable the Google provider and enter the Google
