@@ -101,9 +101,14 @@ export function Header() {
           </Link>
           {cuentaActiva ? (
             <div className="header-user">
-              <span className="header-user__name" title={usuario.nombre_completo}>
+              <Link
+                className="header-user__name"
+                to="/cuenta"
+                aria-label="Mi perfil"
+                title={usuario.nombre_completo}
+              >
                 {usuario.nombre_completo.split(" ")[0]}
-              </span>
+              </Link>
               <button
                 type="button"
                 className="header-logout"
@@ -115,7 +120,7 @@ export function Header() {
             </div>
           ) : (
             <Link className="header-account" to="/cuenta">
-              <span className="header-account__dot" />
+              <Icon name="user" size={17} />
               Iniciar sesión
             </Link>
           )}
