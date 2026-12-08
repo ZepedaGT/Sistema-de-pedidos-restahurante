@@ -1,37 +1,49 @@
-import { useRef, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Button } from "../../components/ui/Button";
-import type { Producto } from "../../types/productos";
+import type { ImagenProducto, Producto } from "../../types/productos";
 import {
   mensajeError,
   useEliminarImagen,
-  useMarcarImagenPrincipal,
   useReordenarImagenes,
   useSubirImagenes,
 } from "./useProductos";
+import { ConfirmarEliminarImagen } from "./ConfirmarEliminarImagen";
 
 export function ImagenesAdmin({ producto }: { producto: Producto }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDialogElement>(null);
   const subida = useSubirImagenes();
-  const principal = useMarcarImagenPrincipal();
   const reordenamiento = useReordenarImagenes();
   const eliminacion = useEliminarImagen();
-  const imagenes = producto.imagenes_productos;
-  const errorMutation = [subida, principal, reordenamiento, eliminacion].find(
-    (mutation) => mutation.isError,
+  const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
+  const [eliminar, setEliminar] = useState<ImagenProducto | null>(null);
+  const [errorEliminacion, setErrorEliminacion] = useState("");
+  const imagenes = [...producto.imagenes_productos].sort(
+    (a, b) =>
+      Number(b.es_imagen_principal) - Number(a.es_imagen_principal) ||
+      a.orden_visualizacion - b.orden_visualizacion,
   );
+  const seleccionada = imagenes.find((imagen) => imagen.id === seleccionadaId);
+  const ocupado = subida.isPending || reordenamiento.isPending;
 
-  const mover = (indice: number, direccion: -1 | 1) => {
-    const destino = indice + direccion;
-    if (indice <= 0 || destino <= 0 || destino >= imagenes.length) return;
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (seleccionada && !eliminar && !panel.open) panel.showModal();
+    if ((!seleccionada || eliminar) && panel.open) panel.close();
+  }, [eliminar, seleccionada]);
 
+  const cambiarPosicion = (destino: number) => {
+    if (!seleccionada || destino < 0 || destino >= imagenes.length) return;
     const ordenadas = [...imagenes];
-    [ordenadas[indice], ordenadas[destino]] = [
-      ordenadas[destino],
-      ordenadas[indice],
-    ];
+    const [imagen] = ordenadas.splice(
+      ordenadas.findIndex((item) => item.id === seleccionada.id),
+      1,
+    );
+    ordenadas.splice(destino, 0, imagen);
     reordenamiento.mutate({
       productoId: producto.id,
-      orden: ordenadas.map((imagen) => imagen.id),
+      orden: ordenadas.map((item) => item.id),
     });
   };
 
@@ -46,11 +58,9 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
     <section className="admin-images">
       <div className="admin-images__head">
         <div>
-          <h3>Imágenes</h3>
-          <p>{imagenes.length} de 8 imágenes · máximo 5 MB cada una</p>
-          <p>
-            La principal siempre aparece primero; ordena las demás con Subir y
-            Bajar.
+          <h3>Galería de imágenes</h3>
+          <p aria-live="polite">
+            {imagenes.length} de 8 imágenes · máximo 5 MB cada una
           </p>
         </div>
         <Button
@@ -70,92 +80,175 @@ export function ImagenesAdmin({ producto }: { producto: Producto }) {
           onChange={seleccionar}
         />
       </div>
-      {errorMutation?.isError && (
+      {(subida.isError || reordenamiento.isError) && (
         <p className="form-alert form-alert--error" role="alert">
-          {mensajeError(errorMutation.error)}
-        </p>
-      )}
-      {reordenamiento.isPending && (
-        <p className="admin-empty" role="status">
-          Guardando el orden de las imágenes…
+          {mensajeError(subida.isError ? subida.error : reordenamiento.error)}
         </p>
       )}
       {imagenes.length ? (
         <div className="admin-images__grid">
           {imagenes.map((imagen, index) => (
-            <article className="admin-image" key={imagen.id}>
-              <img src={imagen.url_imagen} alt={producto.nombre} />
+            <button
+              type="button"
+              className={`admin-image${seleccionadaId === imagen.id ? " is-selected" : ""}`}
+              key={imagen.id}
+              aria-pressed={seleccionadaId === imagen.id}
+              aria-label={`${imagen.es_imagen_principal ? "Imagen principal, " : ""}posición ${index + 1} de ${imagenes.length}; seleccionar imagen`}
+              disabled={ocupado || eliminacion.isPending}
+              onClick={() =>
+                setSeleccionadaId((actual) =>
+                  actual === imagen.id ? null : imagen.id,
+                )
+              }
+            >
+              <img src={imagen.url_imagen} alt="" />
               {imagen.es_imagen_principal && (
                 <span className="admin-image__principal">Principal</span>
               )}
               <span className="admin-image__orden">
                 Posición {index + 1}
               </span>
-              <div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={
-                    imagen.es_imagen_principal || principal.isPending
-                  }
-                  onClick={() =>
-                    principal.mutate({
-                      productoId: producto.id,
-                      imagenId: imagen.id,
-                    })
-                  }
-                >
-                  Hacer principal
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={
-                    index <= 1 ||
-                    reordenamiento.isPending ||
-                    principal.isPending ||
-                    eliminacion.isPending
-                  }
-                  onClick={() => mover(index, -1)}
-                  aria-label={`Subir ${producto.nombre}, posición ${index + 1}`}
-                >
-                  Subir
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={
-                    index === 0 ||
-                    index === imagenes.length - 1 ||
-                    reordenamiento.isPending ||
-                    principal.isPending ||
-                    eliminacion.isPending
-                  }
-                  onClick={() => mover(index, 1)}
-                  aria-label={`Bajar ${producto.nombre}, posición ${index + 1}`}
-                >
-                  Bajar
-                </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  disabled={eliminacion.isPending}
-                  onClick={() =>
-                    eliminacion.mutate({
-                      productoId: producto.id,
-                      imagenId: imagen.id,
-                    })
-                  }
-                >
-                  Eliminar
-                </Button>
-              </div>
-            </article>
+              {seleccionadaId === imagen.id && (
+                <span className="admin-image__check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
+            </button>
           ))}
         </div>
       ) : (
         <p className="admin-empty">Este producto aún no tiene imágenes.</p>
       )}
+
+      {seleccionada && !eliminar && (
+        <dialog
+          ref={panelRef}
+          className="admin-image-panel"
+          aria-labelledby="admin-image-panel-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            setSeleccionadaId(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setSeleccionadaId(null);
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSeleccionadaId(null);
+            }
+          }}
+        >
+          <div className="admin-image-panel__content">
+            <header className="admin-image-panel__header">
+              <div>
+                <span className="eyebrow">IMAGEN SELECCIONADA</span>
+                <h3 id="admin-image-panel-title">{producto.nombre}</h3>
+              </div>
+              <button
+                type="button"
+                className="admin-image-panel__close"
+                aria-label="Cerrar acciones de imagen"
+                onClick={() => setSeleccionadaId(null)}
+              >
+                ×
+              </button>
+            </header>
+            <img
+              className="admin-image-panel__preview"
+              src={seleccionada.url_imagen}
+              alt={`Vista previa de ${producto.nombre}`}
+            />
+            <p className="admin-image-panel__identifier">
+              {producto.nombre} · {seleccionada.id}
+            </p>
+            <label className="field">
+              <span>
+                Posición actual: {seleccionada.es_imagen_principal
+                  ? "Principal"
+                  : `posición ${imagenes.findIndex((item) => item.id === seleccionada.id) + 1}`}
+              </span>
+              <select
+                value={imagenes.findIndex(
+                  (item) => item.id === seleccionada.id,
+                )}
+                disabled={ocupado || eliminacion.isPending}
+                onChange={(event) =>
+                  cambiarPosicion(Number(event.currentTarget.value))
+                }
+              >
+                {imagenes.map((imagen, index) => {
+                  const etiqueta =
+                    index === 0
+                      ? "Principal"
+                      : index === 1
+                        ? "Secundaria"
+                        : index === 2
+                          ? "Terciaria"
+                          : index === 3
+                            ? "Cuarta posición"
+                            : `Posición ${index + 1}`;
+                  const actual = imagen.id === seleccionada.id;
+                  return (
+                    <option key={imagen.id} value={index} disabled={actual}>
+                      {etiqueta}{actual ? " (actual)" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {reordenamiento.isPending && (
+              <p className="admin-empty" role="status">
+                Guardando el orden…
+              </p>
+            )}
+            {eliminacion.isError && (
+              <p className="form-alert form-alert--error" role="alert">
+                {mensajeError(eliminacion.error)}
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="quiet"
+              className="admin-image-panel__delete"
+              disabled={eliminacion.isPending || ocupado}
+              onClick={() => {
+                setErrorEliminacion("");
+                setSeleccionadaId(null);
+                setEliminar(seleccionada);
+              }}
+            >
+              Eliminar imagen
+            </Button>
+          </div>
+        </dialog>
+      )}
+
+      <ConfirmarEliminarImagen
+        abierto={eliminar !== null}
+        imagen={eliminar}
+        cargando={eliminacion.isPending}
+        error={errorEliminacion}
+        alCancelar={() => {
+          if (!eliminacion.isPending) {
+            setErrorEliminacion("");
+            setEliminar(null);
+          }
+        }}
+        alConfirmar={async () => {
+          if (!eliminar) return;
+          setErrorEliminacion("");
+          try {
+            await eliminacion.mutateAsync({
+              productoId: producto.id,
+              imagenId: eliminar.id,
+            });
+            setSeleccionadaId(null);
+            setEliminar(null);
+          } catch (error) {
+            setErrorEliminacion(mensajeError(error));
+          }
+        }}
+      />
     </section>
   );
 }
