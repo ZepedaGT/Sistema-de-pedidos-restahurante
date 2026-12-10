@@ -11,6 +11,7 @@ type IconName =
   | "loader"
   | "logout"
   | "search"
+  | "x"
   | "chevron"
   | "shoppingCart";
 
@@ -67,6 +68,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <circle cx="10.8" cy="10.8" r="6.8" />
       <path d="m16 16 5 5" />
+    </>
+  ),
+   x: (
+    <>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
     </>
   ),
   chevron: <path d="m9 18 6-6-6-6" />,
