@@ -49,21 +49,21 @@ export function AppLayout({ children }: AppLayoutProps) {
       </main>
 
       <footer className="site-footer">
-        <span>RESTAURANTE</span>
+        <span>LIAO LIAO</span>
         <span className="site-footer__rule" />
         <span>Hecho para disfrutar sin prisa.</span>
       </footer>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 hidden min-h-[calc(62px+env(safe-area-inset-bottom))] grid-cols-4 border-t border-[var(--color-border-strong)] bg-ink/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-[0_-8px_24px_rgba(0,0,0,0.24)] backdrop-blur-xl max-[800px]:grid"
+        className="mobile-navigation fixed inset-x-0 bottom-0 z-30 hidden min-h-[calc(62px+env(safe-area-inset-bottom))] grid-cols-4 border-t border-[rgba(192,192,192,0.34)] bg-[#151515]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-[0_-8px_24px_rgba(0,0,0,0.24)] backdrop-blur-xl max-[800px]:grid"
         aria-label="Navegación móvil"
       >
         {enlacesMoviles.map((link) => (
           <Link
             key={link.to}
             to={link.to}
-            className={`grid min-w-0 content-center justify-items-center gap-1 text-[9px] no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[var(--color-red-light)] ${
-              link.activo ? "text-[#f17d87]" : "text-[#858585] hover:text-paper"
+            className={`mobile-navigation__link grid min-w-0 content-center justify-items-center gap-1 text-[9px] no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[var(--color-red-light)]${
+              link.activo ? " is-active" : ""
             }`}
           >
             <Icon name={link.icon} size={20} />

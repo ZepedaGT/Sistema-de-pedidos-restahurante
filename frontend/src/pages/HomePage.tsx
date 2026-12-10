@@ -130,7 +130,11 @@ export function HomePage() {
       </section>
 
       <section className="closing-section content-width">
-        <span className="closing-seal">R</span>
+        <img
+          className="closing-seal"
+          src="/logo-liao.jpg"
+          alt="LIAO LIAO"
+        />
         <div>
           <span className="eyebrow">UN MOMENTO PARA DISFRUTAR</span>
           <h2>

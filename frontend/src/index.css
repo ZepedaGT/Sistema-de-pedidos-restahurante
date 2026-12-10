@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  --color-crimson: #b51224;
-  --color-oxblood: #780d1b;
-  --color-cinnabar: #d62839;
+  --color-crimson: #d2282e;
+  --color-oxblood: #a81f24;
+  --color-cinnabar: #d2282e;
   --color-silver: #c0c0c0;
   --color-metal: #8e949b;
-  --color-ink: #151515;
-  --color-panel: #222222;
-  --color-paper: #f5f5f5;
+  --color-ink: #f2f2f2;
+  --color-panel: #ffffff;
+  --color-paper: #111111;
 }
 
 :root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #f5f5f5;
-  background: #151515;
+  font-family: "Montserrat", system-ui, sans-serif;
+  color: #111111;
+  background: #f2f2f2;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -22,19 +22,24 @@
   font-optical-sizing: auto;
   font-weight: 400;
 
-  --color-bg: #151515;
-  --color-surface: #1c1c1c;
-  --color-surface-raised: #222222;
-  --color-border: rgba(192, 192, 192, 0.16);
-  --color-border-strong: rgba(192, 192, 192, 0.34);
-  --color-text: #f5f5f5;
-  --color-muted: #a4a4a4;
-  --color-muted-dark: #747474;
-  --color-red: #b51224;
-  --color-red-light: #d62839;
-  --color-red-dark: #780d1b;
-  --font-display:
-    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --color-bg: #f2f2f2;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-border: rgba(0, 0, 0, 0.08);
+  --color-border-strong: rgba(0, 0, 0, 0.2);
+  --color-text: #111111;
+  --color-muted: #5f5f5f;
+  --color-muted-dark: #5f5f5f;
+  --color-red: #d2282e;
+  --color-red-rgb: 210, 40, 46;
+  --color-red-light: #d2282e;
+  --color-red-dark: #a81f24;
+  --color-error: #8f171d;
+  --color-error-bg: #fff1f1;
+  --color-success: #205b32;
+  --color-success-bg: #eef8f0;
+  --color-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --font-display: "Montserrat", system-ui, sans-serif;
 }
 
 * {
@@ -69,12 +74,26 @@ a {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
-  outline: 2px solid #d62839;
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #a81f24;
   outline-offset: 3px;
 }
 
 ::selection {
   color: #fff;
-  background: #b51224;
+  background: #d2282e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
