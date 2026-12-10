@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button } from "../../components/ui/Button";
-import { Icon } from "../../components/ui/Icon";
 import { useCartStore } from "../../store/cartStore";
 import type { Producto } from "../../types/productos";
 
@@ -31,8 +30,8 @@ export function ProductoCard({ producto }: { producto: Producto }) {
   };
 
   return (
-    <article className="min-w-0 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-[#242424] to-[#191919] shadow-lg transition hover:border-white/20">
-      <div className="relative aspect-[4/3] overflow-hidden bg-[radial-gradient(ellipse_at_50%_50%,rgba(181,18,36,0.2),transparent_65%),#202020]">
+    <article className="min-w-0 rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 shadow-[var(--color-card-shadow)] transition hover:-translate-y-0.5 sm:p-3">
+      <div className="relative aspect-square overflow-hidden rounded-[16px] bg-[var(--color-bg)]">
         {imagen ? (
           <img
             src={imagen.url_imagen}
@@ -41,31 +40,32 @@ export function ProductoCard({ producto }: { producto: Producto }) {
             className="h-full w-full object-cover"
           />
         ) : (
-          <span className="grid h-full place-items-center font-[var(--font-display)] text-5xl italic text-[#d94d5a]">
-            R
+          <span className="grid h-full place-items-center">
+            <img
+              src="/logo-liao.jpg"
+              alt=""
+              className="size-12 rounded-full border-2 border-white object-cover shadow-md"
+            />
           </span>
         )}
-        {!disponible && (
-          <span className="absolute bottom-2 right-2 rounded-full bg-black/85 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-[#f0a3aa]">
+        {producto.existencia <= 0 && (
+          <span className="absolute bottom-2 right-2 rounded-full bg-[var(--color-red-dark)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
             Agotado
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-col p-3 sm:p-4">
-        <div className="flex min-w-0 items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-[var(--color-muted)]">
-          <span className="truncate">{producto.categorias?.nombre ?? "Especialidad"}</span>
-          {disponible && (
-            <span className="shrink-0 text-[#c99a9e]">Disponible</span>
-          )}
-        </div>
-        <h2 className="mb-1 mt-2 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--color-text)] sm:text-base">
+      <div className="flex min-w-0 flex-col px-1 pb-1 pt-3">
+        <span className="mb-1 truncate text-center text-[10px] font-extrabold uppercase tracking-wide text-[var(--color-red-dark)]">
+          {producto.categorias?.nombre ?? "Especialidad"}
+        </span>
+        <h2 className="mb-1 mt-1 line-clamp-2 min-h-10 text-center text-[13px] font-extrabold uppercase leading-5 text-[var(--color-text)] sm:text-base">
           {producto.nombre}
         </h2>
-        <p className="mb-0 line-clamp-2 min-h-8 text-[10px] leading-4 text-[var(--color-muted)] sm:text-xs">
+        <p className="mb-0 line-clamp-2 min-h-8 text-center text-[10px] leading-4 text-[var(--color-muted)] sm:text-xs">
           {producto.descripcion || "\u00a0"}
         </p>
-        <div className="mt-3 flex flex-col items-stretch gap-2 min-[390px]:flex-row min-[390px]:items-center min-[390px]:justify-between">
-          <strong className="whitespace-nowrap text-sm tabular-nums text-[#f4e7e8] sm:text-base">
+        <div className="mt-3 flex flex-col items-center gap-2">
+          <strong className="whitespace-nowrap text-base font-extrabold tabular-nums text-[var(--color-text)] sm:text-lg">
             {currency.format(Number(producto.precio))}
           </strong>
           <Button
@@ -73,10 +73,10 @@ export function ProductoCard({ producto }: { producto: Producto }) {
             disabled={!disponible}
             onClick={anadirAlCarrito}
             aria-label={`${agregado ? "Agregado" : "Agregar"} ${producto.nombre} al carrito`}
-            className="!min-h-10 !px-2.5 !text-[10px] leading-none"
+            fullWidth
+            className="!min-h-11 !rounded-xl !px-2 !text-[10px] !font-extrabold uppercase leading-tight sm:!text-xs"
           >
-            <Icon name="shoppingCart" size={14} />
-            {agregado ? "Agregado" : "Agregar"}
+            {agregado ? "AGREGADO" : "PEDIR ESTE PLATILLO"}
           </Button>
         </div>
       </div>
