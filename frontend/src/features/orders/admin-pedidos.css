@@ -22,7 +22,8 @@
   min-height: 42px;
   padding: 8px 11px;
   border: 1px solid var(--color-border-strong);
-  background: #171717;
+  border-radius: 12px;
+  background: #fff;
   color: var(--color-text);
 }
 
@@ -35,7 +36,9 @@
 .admin-pedidos-tabla-wrap {
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  background: rgba(34, 34, 34, 0.45);
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--color-card-shadow);
 }
 
 .admin-pedidos-tabla {
@@ -49,7 +52,7 @@
 .admin-pedidos-tabla td {
   padding: 13px 14px;
   border-bottom: 1px solid var(--color-border);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .admin-pedidos-tabla th {
@@ -61,6 +64,7 @@
 }
 
 .admin-pedidos-tabla tbody tr {
+  height: 48px;
   cursor: pointer;
   transition: background 130ms ease;
 }
@@ -69,7 +73,7 @@
 .admin-pedidos-tabla tbody tr:focus-visible,
 .admin-pedidos-tabla tbody tr.is-expanded {
   outline: none;
-  background: rgba(181, 18, 36, 0.1);
+  background: rgba(var(--color-red-rgb), 0.08);
 }
 
 .admin-pedidos-tabla tbody tr:last-child td {
@@ -85,8 +89,8 @@
   display: inline-block;
   margin-bottom: 5px;
   padding: 3px 6px;
-  border: 1px solid rgba(214, 40, 57, 0.4);
-  color: #f0a3aa;
+  border: 1px solid rgba(var(--color-red-rgb), 0.4);
+  color: var(--color-red-dark);
   font-size: 8px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -104,7 +108,7 @@
 }
 
 .admin-pedidos-estado {
-  color: #e9a1a7;
+  color: var(--color-red-dark);
   text-transform: capitalize;
 }
 
@@ -115,7 +119,9 @@
   margin-top: 16px;
   padding: 20px;
   border: 1px solid var(--color-border-strong);
-  background: #1d1d1d;
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--color-card-shadow);
 }
 
 .admin-pedido-detalle > header {
@@ -129,7 +135,7 @@
   margin: 5px 0 0;
   font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 400;
+  font-weight: 800;
 }
 
 .admin-pedido-detalle__productos {
@@ -146,7 +152,7 @@
   gap: 12px;
   padding-bottom: 9px;
   border-bottom: 1px solid var(--color-border);
-  color: #d1d1d1;
+  color: var(--color-muted);
   font-size: 11px;
 }
 

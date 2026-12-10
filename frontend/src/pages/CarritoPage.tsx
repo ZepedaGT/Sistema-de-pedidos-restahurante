@@ -56,7 +56,11 @@ export function CarritoPage() {
                   {item.imagen ? (
                     <img src={item.imagen} alt="" />
                   ) : (
-                    <span>R</span>
+                    <img
+                      src="/logo-liao.jpg"
+                      alt=""
+                      className="carrito-item__logo"
+                    />
                   )}
                 </div>
                 <div className="carrito-item__info">
