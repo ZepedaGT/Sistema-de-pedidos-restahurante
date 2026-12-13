@@ -6,6 +6,7 @@ import {
 import { isEmail } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificacionesService } from '../notificaciones/notificaciones.service';
 import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { ConsultaAdminPedidosDto } from './dto/consulta-admin-pedidos.dto';
@@ -44,7 +45,10 @@ const PEDIDO_ADMIN_SELECT = {
 
 @Injectable()
 export class PedidosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificaciones: NotificacionesService,
+  ) {}
 
   async crear(dto: CrearPedidoDto, usuario: UsuarioSesion | null) {
     if (
@@ -71,6 +75,7 @@ export class PedidosService {
           cliente,
           generarNumeroPedido(4),
         );
+        void this.notificaciones.avisarPedidoNuevo(pedido.id);
         if (usuario) {
           return {
             id: pedido.id,
