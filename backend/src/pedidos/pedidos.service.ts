@@ -14,6 +14,7 @@ import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { ConsultaAdminPedidosDto } from './dto/consulta-admin-pedidos.dto';
 import type { ActualizarEstadoPagoDto } from './dto/actualizar-estado-pago.dto';
+import type { GuardarDireccionDto } from './dto/guardar-direccion.dto';
 import { generarNumeroPedido } from './numero-pedido';
 
 const DEPARTAMENTO_ENTREGA = 'Jutiapa';
@@ -510,5 +511,79 @@ export class PedidosService {
       ...pedido,
       tiene_comprobante: Boolean(comprobante_url),
     }));
+  }
+
+  listarDirecciones(usuarioId: string) {
+    return this.prisma.direcciones.findMany({
+      where: { usuario_id: usuarioId },
+      select: {
+        id: true,
+        nombre_referencia: true,
+        departamento: true,
+        municipio: true,
+        direccion_completa: true,
+        referencias_adicionales: true,
+        telefono_contacto: true,
+        es_direccion_principal: true,
+      },
+      orderBy: [{ es_direccion_principal: 'desc' }, { fecha_creacion: 'asc' }],
+    });
+  }
+
+  guardarDireccion(usuarioId: string, dto: GuardarDireccionDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT id FROM public.usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`,
+      );
+      const cantidad = await tx.direcciones.count({
+        where: { usuario_id: usuarioId },
+      });
+      if (cantidad >= 3) {
+        throw new BadRequestException(
+          'Solo puedes guardar un máximo de 3 direcciones.',
+        );
+      }
+
+      return tx.direcciones.create({
+        data: {
+          usuario_id: usuarioId,
+          nombre_referencia: dto.nombre_referencia || null,
+          departamento: DEPARTAMENTO_ENTREGA,
+          municipio: MUNICIPIO_ENTREGA,
+          direccion_completa: dto.direccion_completa,
+          referencias_adicionales: dto.referencias_adicionales || null,
+          telefono_contacto: dto.telefono_contacto,
+        },
+        select: {
+          id: true,
+          nombre_referencia: true,
+          departamento: true,
+          municipio: true,
+          direccion_completa: true,
+          referencias_adicionales: true,
+          telefono_contacto: true,
+          es_direccion_principal: true,
+        },
+      });
+    });
+  }
+
+  eliminarDireccion(usuarioId: string, direccionId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const direccion = await tx.direcciones.findFirst({
+        where: { id: direccionId, usuario_id: usuarioId },
+        select: { id: true },
+      });
+      if (!direccion) {
+        throw new NotFoundException('Dirección no encontrada.');
+      }
+
+      await tx.pedidos.updateMany({
+        where: { direccion_id: direccion.id, usuario_id: usuarioId },
+        data: { direccion_id: null },
+      });
+      await tx.direcciones.delete({ where: { id: direccion.id } });
+      return { mensaje: 'Dirección eliminada.' };
+    });
   }
 }

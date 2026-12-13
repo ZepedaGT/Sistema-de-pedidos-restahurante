@@ -103,6 +103,12 @@ The seed is idempotent and does not delete existing database records.
 
 Orders can be created by an authenticated customer or as a guest and use UUID
 product IDs. The server assigns the delivery department and municipality.
+Authenticated customers can save up to three delivery addresses through
+`GET/POST /pedidos/direcciones` and remove an owned saved address with
+`DELETE /pedidos/direcciones/:id`. Removing an address unlinks it from existing
+orders without deleting their saved delivery details. The checkout lists owned
+addresses and submits the selected address ID; guests continue to enter a
+one-time delivery address.
 Transfer receipts are optional; when selected, the frontend creates the order
 first and then uploads the image to `POST /pedidos/:id/boleta` as
 `multipart/form-data` using the `comprobante` field. Authenticated uploads are

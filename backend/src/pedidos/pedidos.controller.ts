@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -29,6 +30,7 @@ import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { ConsultaSeguimientoPedidoDto } from './dto/consulta-seguimiento-pedido.dto';
+import { GuardarDireccionDto } from './dto/guardar-direccion.dto';
 import { PedidosService } from './pedidos.service';
 
 type RequestConUsuario = Request & { user: UsuarioSesion };
@@ -68,6 +70,36 @@ export class PedidosController {
   @ApiOperation({ summary: 'Historial de pedidos del usuario con sesión' })
   misPedidosAlias(@Req() req: RequestConUsuario) {
     return this.pedidosService.misPedidos(req.user.id);
+  }
+
+  @Get('direcciones')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Listar direcciones guardadas del usuario' })
+  listarDirecciones(@Req() req: RequestConUsuario) {
+    return this.pedidosService.listarDirecciones(req.user.id);
+  }
+
+  @Post('direcciones')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Guardar una dirección (máximo tres)' })
+  guardarDireccion(
+    @Body() dto: GuardarDireccionDto,
+    @Req() req: RequestConUsuario,
+  ) {
+    return this.pedidosService.guardarDireccion(req.user.id, dto);
+  }
+
+  @Delete('direcciones/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Eliminar una dirección propia' })
+  eliminarDireccion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestConUsuario,
+  ) {
+    return this.pedidosService.eliminarDireccion(req.user.id, id);
   }
 
   @Get('seguimiento')

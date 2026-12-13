@@ -244,4 +244,72 @@ describe('PedidosService', () => {
       });
     },
   );
+
+  it('limita a tres las direcciones guardadas por usuario', async () => {
+    const crear = jest.fn();
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'usuario-1' }]),
+      direcciones: {
+        count: jest.fn().mockResolvedValue(3),
+        create: crear,
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(
+        async (callback: (transaction: typeof tx) => Promise<unknown>) =>
+          callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const servicio = new PedidosService(
+      prisma,
+      {} as NotificacionesService,
+      {} as StorageService,
+    );
+
+    await expect(
+      servicio.guardarDireccion('efcd4cec-3db5-454a-a885-0b65578e4ee1', {
+        direccion_completa: 'Zona 1',
+        telefono_contacto: '55551234',
+      }),
+    ).rejects.toThrow('Solo puedes guardar un máximo de 3 direcciones.');
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it('elimina solo una dirección propia y conserva el historial del pedido', async () => {
+    const usuarioId = 'efcd4cec-3db5-454a-a885-0b65578e4ee1';
+    const direccionId = '95e8a739-f3f8-4072-9dd4-2083cfe20a8c';
+    const findFirst = jest.fn().mockResolvedValue({ id: direccionId });
+    const desvincularPedidos = jest.fn().mockResolvedValue({ count: 1 });
+    const eliminar = jest.fn();
+    const tx = {
+      direcciones: { findFirst, delete: eliminar },
+      pedidos: { updateMany: desvincularPedidos },
+    };
+    const prisma = {
+      $transaction: jest.fn(
+        async (callback: (transaction: typeof tx) => Promise<unknown>) =>
+          callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const servicio = new PedidosService(
+      prisma,
+      {} as NotificacionesService,
+      {} as StorageService,
+    );
+
+    await expect(
+      servicio.eliminarDireccion(usuarioId, direccionId),
+    ).resolves.toEqual({ mensaje: 'Dirección eliminada.' });
+
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: direccionId, usuario_id: usuarioId },
+      }),
+    );
+    expect(desvincularPedidos).toHaveBeenCalledWith({
+      where: { direccion_id: direccionId, usuario_id: usuarioId },
+      data: { direccion_id: null },
+    });
+    expect(eliminar).toHaveBeenCalledWith({ where: { id: direccionId } });
+  });
 });
