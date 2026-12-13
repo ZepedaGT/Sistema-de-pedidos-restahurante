@@ -4,6 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import type { UploadApiResponse } from 'cloudinary';
 
@@ -49,30 +50,80 @@ export class StorageService {
   }
 
   async subir(productoId: string, archivo: Express.Multer.File) {
+    this.validarArchivo(archivo);
+    const folder = `${process.env.CLOUDINARY_FOLDER ?? 'productos'}/${productoId}`;
+    return this.subirValidado(archivo, folder);
+  }
+
+  async subirBoleta(pedidoId: string, archivo: Express.Multer.File) {
+    this.validarArchivo(archivo);
+    const publicId = `boleta-${pedidoId}-${randomUUID()}`;
+    return this.subirValidado(archivo, 'Boletas', publicId);
+  }
+
+  urlTemporalBoleta(publicId: string, secureUrl: string) {
+    this.configurar();
+    const ruta = new URL(secureUrl).pathname;
+    const formato = ruta.slice(ruta.lastIndexOf('.') + 1).toLowerCase();
+    if (!['jpg', 'jpeg', 'png', 'webp'].includes(formato)) {
+      throw new ServiceUnavailableException(
+        'No se pudo determinar el formato del comprobante.',
+      );
+    }
+    return cloudinary.utils.private_download_url(publicId, formato, {
+      resource_type: 'image',
+      type: 'authenticated',
+      expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
+    });
+  }
+
+  private validarArchivo(archivo: Express.Multer.File) {
     if (
       !archivo?.buffer ||
       !TIPOS_PERMITIDOS.includes(archivo.mimetype) ||
       !firmaValida(archivo.buffer, archivo.mimetype)
     ) {
-      throw new BadRequestException('Solo se permiten imágenes JPG, PNG o WEBP válidas.');
+      throw new BadRequestException(
+        'Solo se permiten imágenes JPG, PNG o WEBP válidas.',
+      );
     }
     if (archivo.size > MAX_BYTES || archivo.buffer.length > MAX_BYTES) {
       throw new BadRequestException('Cada imagen debe pesar máximo 5 MB.');
     }
+  }
+
+  private async subirValidado(
+    archivo: Express.Multer.File,
+    folder: string,
+    publicId?: string,
+  ) {
     this.configurar();
 
-    const folder = `${process.env.CLOUDINARY_FOLDER ?? 'productos'}/${productoId}`;
     try {
-      const resultado = await new Promise<UploadApiResponse>((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          { folder, resource_type: 'image' },
-          (error, result) =>
-            error || !result
-              ? reject(error ?? new Error('Cloudinary no devolvió resultado'))
-              : resolve(result),
-        );
-        stream.end(archivo.buffer);
-      });
+      const resultado = await new Promise<UploadApiResponse>(
+        (resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream(
+            {
+              folder,
+              ...(publicId ? { public_id: publicId, overwrite: false } : {}),
+              ...(publicId ? { type: 'authenticated' as const } : {}),
+              resource_type: 'image',
+            },
+            (error, result) => {
+              if (error || !result) {
+                reject(
+                  error instanceof Error
+                    ? error
+                    : new Error('Cloudinary no devolvió resultado'),
+                );
+                return;
+              }
+              resolve(result);
+            },
+          );
+          stream.end(archivo.buffer);
+        },
+      );
       // path = public_id → se guarda en identificador_cloudinary
       return { url: resultado.secure_url, path: resultado.public_id };
     } catch (error) {
@@ -88,7 +139,9 @@ export class StorageService {
     try {
       this.configurar();
       await Promise.all(
-        publicIds.map((id) => cloudinary.uploader.destroy(id, { resource_type: 'image' })),
+        publicIds.map((id) =>
+          cloudinary.uploader.destroy(id, { resource_type: 'image' }),
+        ),
       );
     } catch (error) {
       // No debe romper la operación del admin; solo se registra.

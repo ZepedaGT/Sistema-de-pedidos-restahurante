@@ -6,8 +6,6 @@ export interface AvisoPedido {
     telefono: string;
   };
   entrega: {
-    departamento: string;
-    municipio: string;
     direccion: string;
     referencias: string;
   };
@@ -21,4 +19,11 @@ export interface AvisoPedido {
     subtotal: number;
   }>;
   url_panel: string;
+}
+
+export interface AvisoBoleta {
+  numero_pedido: string;
+  nombre_cliente: string;
+  total: number;
+  url: string;
 }

@@ -18,15 +18,32 @@ export interface PedidoResumen {
   detalles_pedidos: DetallePedido[];
 }
 
+export type MetodoPago = "EFECTIVO" | "TRANSFERENCIA";
+export type EstadoPago =
+  "PENDIENTE" | "PAGADO" | "FALLIDO" | "REEMBOLSADO" | "CANCELADO";
+
+export interface PedidoCliente {
+  id: string;
+  numero_pedido: string;
+  estado: EstadoPedido;
+  estado_pago: EstadoPago;
+  metodo_pago: MetodoPago;
+  total: string | number;
+  fecha_creacion: string;
+  tiene_comprobante: boolean;
+  comprobante_fecha: string | null;
+  direccion_entrega: string;
+  detalles_pedidos: DetallePedido[];
+}
+
 export interface CrearPedidoInput {
   nombre_cliente?: string;
   correo_cliente?: string;
-  departamento_entrega: string;
-  municipio_entrega: string;
-  direccion_entrega: string;
-  telefono_entrega: string;
+  direccion_id?: string;
+  direccion_entrega?: string;
+  telefono_entrega?: string;
   referencias_entrega?: string;
-  metodo_pago: "EFECTIVO" | "TRANSFERENCIA";
+  metodo_pago: MetodoPago;
   items: { producto_id: string; cantidad: number }[];
 }
 
@@ -46,7 +63,8 @@ export interface PedidoAdmin {
   nombre_cliente: string | null;
   correo_cliente: string | null;
   estado: EstadoPedido;
-  estado_pago: string;
+  estado_pago: EstadoPago;
+  metodo_pago: MetodoPago;
   total: string | number;
   fecha_creacion: string;
   departamento_entrega: string;

@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { mensajeError } from "../api/errors";
+import { updatePaymentState } from "../api/orders";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { useAdminPedidos } from "../features/orders/useAdminPedidos";
 import { useAuthStore } from "../store/authStore";
@@ -34,6 +35,23 @@ export function AdminPedidosPage() {
   const [estado, setEstado] = useState<EstadoPedido | "">("");
   const [pagina, setPagina] = useState(1);
   const [pedidoAbierto, setPedidoAbierto] = useState<string | null>(null);
+  const [mensajePago, setMensajePago] = useState("");
+  const actualizarPago = useMutation({
+    mutationFn: ({
+      pedidoId,
+      estadoPago,
+    }: {
+      pedidoId: string;
+      estadoPago: "PENDIENTE" | "CANCELADO";
+    }) => updatePaymentState(pedidoId, estadoPago),
+    onSuccess: async () => {
+      setMensajePago("Estado del pago actualizado.");
+      await queryClient.invalidateQueries({
+        queryKey: ["admin-pedidos", usuarioId],
+      });
+    },
+    onError: (error) => setMensajePago(mensajeError(error)),
+  });
   const pedidos = useAdminPedidos({
     estado: estado || undefined,
     pagina,
@@ -82,7 +100,7 @@ export function AdminPedidosPage() {
       </header>
 
       <label className="field admin-pedidos-filtro">
-        <span>Filtrar por estado</span>
+        <span>Filtrar por estado del pedido</span>
         <select
           value={estado}
           onChange={(event) => {
@@ -120,6 +138,14 @@ export function AdminPedidosPage() {
           </button>
         </div>
       )}
+      {mensajePago && (
+        <p
+          className={`mb-3 text-sm ${actualizarPago.isError ? "text-red-700" : "text-green-700"}`}
+          role={actualizarPago.isError ? "alert" : "status"}
+        >
+          {mensajePago}
+        </p>
+      )}
 
       {items.length > 0 && (
         <>
@@ -132,8 +158,8 @@ export function AdminPedidosPage() {
                   <th>Fecha y hora</th>
                   <th>Productos</th>
                   <th>Total</th>
-                  <th>Estado</th>
-                  <th>Pago</th>
+                  <th>Estado del pedido</th>
+                  <th>Estado del pago</th>
                 </tr>
               </thead>
               <tbody>
@@ -164,17 +190,17 @@ export function AdminPedidosPage() {
                         )}
                         <span className="admin-pedidos-cliente">
                           {pedido.usuario_id === null
-                            ? pedido.nombre_cliente ?? "Cliente invitado"
-                            : pedido.usuarios?.nombre_completo ??
+                            ? (pedido.nombre_cliente ?? "Cliente invitado")
+                            : (pedido.usuarios?.nombre_completo ??
                               pedido.nombre_cliente ??
-                              "Cliente"}
+                              "Cliente")}
                         </span>
                         <span className="admin-pedidos-correo">
                           {pedido.usuario_id === null
-                            ? pedido.correo_cliente ?? "Sin correo"
-                            : pedido.usuarios?.correo ??
+                            ? (pedido.correo_cliente ?? "Sin correo")
+                            : (pedido.usuarios?.correo ??
                               pedido.correo_cliente ??
-                              "Sin correo"}
+                              "Sin correo")}
                         </span>
                       </td>
                       <td>{fechaHora(pedido.fecha_creacion)}</td>
@@ -185,7 +211,38 @@ export function AdminPedidosPage() {
                           {pedido.estado.replaceAll("_", " ")}
                         </span>
                       </td>
-                      <td>{pedido.estado_pago.replaceAll("_", " ")}</td>
+                      <td
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <span className="block">
+                          Pago: {pedido.estado_pago.replaceAll("_", " ")}
+                        </span>
+                        <select
+                          aria-label={`Cambiar estado de pago del pedido ${codigoPedido(pedido.numero_pedido)}`}
+                          value=""
+                          disabled={actualizarPago.isPending}
+                          onChange={(event) => {
+                            const estadoPago = event.currentTarget.value as
+                              "PENDIENTE" | "CANCELADO";
+                            event.currentTarget.value = "";
+                            if (!estadoPago) return;
+                            const confirmado = window.confirm(
+                              `¿Cambiar el estado del pago del pedido ${codigoPedido(pedido.numero_pedido)} a ${estadoPago}?`,
+                            );
+                            if (!confirmado) return;
+                            setMensajePago("");
+                            actualizarPago.mutate({
+                              pedidoId: pedido.id,
+                              estadoPago,
+                            });
+                          }}
+                        >
+                          <option value="">Cambiar pago…</option>
+                          <option value="PENDIENTE">Pendiente</option>
+                          <option value="CANCELADO">Cancelado</option>
+                        </select>
+                      </td>
                     </tr>
                   );
                 })}
@@ -227,11 +284,13 @@ export function AdminPedidosPage() {
                     ))}
                   </ul>
                   <div className="admin-pedido-direccion">
+                    <strong>
+                      Método de pago: {pedido.metodo_pago.replaceAll("_", " ")}
+                    </strong>
                     <strong>Dirección de entrega</strong>
                     <span>{pedido.direccion_entrega}</span>
                     <span>
-                      {pedido.municipio_entrega},{" "}
-                      {pedido.departamento_entrega}
+                      {pedido.municipio_entrega}, {pedido.departamento_entrega}
                     </span>
                     {pedido.referencias_entrega && (
                       <span>Referencia: {pedido.referencias_entrega}</span>

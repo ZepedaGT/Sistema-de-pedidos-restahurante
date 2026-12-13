@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { mensajeError } from "../../api/errors";
 import { getMyOrders } from "../../api/orders";
 import { Icon } from "../../components/ui/Icon";
+import { BoletaPedido } from "./BoletaPedido";
 import { useAuthStore } from "../../store/authStore";
 import { codigoPedido, fechaHora } from "../../utils/pedidos";
 
@@ -108,6 +109,11 @@ export function OrdersPage() {
                 <span>Pago · {order.estado_pago.replaceAll("_", " ")}</span>
                 <strong>{currency.format(Number(order.total))}</strong>
               </div>
+              <BoletaPedido
+                pedidoId={order.id}
+                metodoPago={order.metodo_pago}
+                tieneComprobante={order.tiene_comprobante}
+              />
             </article>
           ))}
         </div>

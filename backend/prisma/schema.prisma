@@ -161,6 +161,9 @@ model pedidos {
   estado                 estado_pedido            @default(PENDIENTE)
   metodo_pago            metodo_pago
   estado_pago            estado_pago              @default(PENDIENTE)
+  comprobante_url        String?
+  comprobante_public_id  String?                  @db.VarChar(255)
+  comprobante_fecha      DateTime?                @db.Timestamptz(6)
   observaciones          String?
   fecha_creacion         DateTime                 @default(now()) @db.Timestamptz(6)
   fecha_modificacion     DateTime                 @default(now()) @db.Timestamptz(6)
@@ -268,6 +271,7 @@ enum estado_pago {
   PAGADO
   FALLIDO
   REEMBOLSADO
+  CANCELADO
 }
 
 enum estado_pedido {
