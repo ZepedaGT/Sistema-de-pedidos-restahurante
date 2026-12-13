@@ -88,10 +88,9 @@ The logout endpoint revokes the Supabase session. Access tokens are stateless
 and may remain valid until their expiry; guards continue validating them with
 Supabase.
 
-Administrative handlers should use both `JwtAuthGuard` and `RolesGuard` with
-`@Roles('ADMINISTRADOR')`. This repository currently has no loaded
-administrative routes; the product module is not imported and its controller is
-empty. No route accepts a role change from a user.
+Administrative order handlers use `JwtAuthGuard` and `RolesGuard` with
+`@Roles('ADMINISTRADOR')`. Payment status updates are available only to
+administrators; the order status and payment status are separate fields.
 
 Validate the local schema and regenerate Prisma Client after schema changes:
 
@@ -102,21 +101,50 @@ npx prisma generate
 
 The seed is idempotent and does not delete existing database records.
 
-Orders require a Supabase Auth access token and use UUID product IDs. For
-example:
+Orders can be created by an authenticated customer or as a guest and use UUID
+product IDs. The server assigns the delivery department and municipality.
+Transfer receipts are optional; when selected, the frontend creates the order
+first and then uploads the image to `POST /pedidos/:id/boleta` as
+`multipart/form-data` using the `comprobante` field. Authenticated uploads are
+restricted to the order owner. A guest may upload the receipt immediately after
+creation using the order's tracking token in the `X-Order-Token` header.
+Receipts accept JPG, PNG, or WEBP up to 5 MB and are stored in the Cloudinary
+`Boletas` folder as authenticated assets. The API returns short-lived signed
+URLs only after checking order ownership; the stored Cloudinary URL and public
+ID are not exposed in order listings.
+
+The schema additions for receipts and the `CANCELADO` payment state are in
+`prisma/manual-migrations/20261212_add_payment_receipts.sql`. Before deploying
+the backend, review and run that non-destructive SQL in the Supabase SQL Editor.
+It adds nullable receipt columns and the enum value without changing existing
+orders. The application does not run the SQL automatically. No new environment
+variables are required; the existing Cloudinary and Telegram backend variables
+are reused.
+
+The payment API is `PATCH /admin/pedidos/:id/pago` with a JSON body containing
+`estado_pago` set to `PENDIENTE` or `CANCELADO`. Receipt details can be queried
+through `GET /pedidos/:id/boleta` by the owner (or with the guest tracking token).
+
+Example guest order body:
 
 ```json
 {
-  "departamento_entrega": "Guatemala",
-  "municipio_entrega": "Ciudad de Guatemala",
   "direccion_entrega": "12 calle 3-45, zona 10",
   "telefono_entrega": "50233330000",
-  "metodo_pago": "EFECTIVO",
+  "metodo_pago": "TRANSFERENCIA",
   "items": [
     { "producto_id": "f5f0f3ae-a8e3-4f69-9365-a989a9eb7c52", "cantidad": 2 }
-  ]
+  ],
+  "nombre_cliente": "Ana García",
+  "correo_cliente": "ana@example.com"
 }
 ```
+
+After applying the SQL, deploy the backend to Railway with the existing
+`DATABASE_URL`, `DIRECT_URL`, Cloudinary, Telegram, and `FRONTEND_URL` values.
+Deploy the frontend to Vercel with `VITE_API_URL` pointing to the Railway API
+and add the Vercel origin to `FRONTEND_URL`. Build the backend (which runs
+`prisma generate`) and frontend before promoting the deployments.
 
 ## Compile and run the project
 
