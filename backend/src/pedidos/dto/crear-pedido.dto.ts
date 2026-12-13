@@ -93,22 +93,6 @@ export class CrearPedidoDto {
   @IsUUID()
   horario_entrega_id?: string;
 
-  @ApiPropertyOptional({ example: 'Guatemala' })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  @Transform(trim)
-  departamento_entrega?: string;
-
-  @ApiPropertyOptional({ example: 'Ciudad de Guatemala' })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  @Transform(trim)
-  municipio_entrega?: string;
-
   @ApiPropertyOptional({ example: '12 calle 3-45, zona 10' })
   @IsOptional()
   @IsString()

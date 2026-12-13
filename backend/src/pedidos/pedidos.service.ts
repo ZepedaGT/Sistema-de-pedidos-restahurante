@@ -1,16 +1,23 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
-import { isEmail } from 'class-validator';
+import { isEmail, isUUID } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificacionesService } from '../notificaciones/notificaciones.service';
+import { StorageService } from '../storage.service';
 import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { ConsultaAdminPedidosDto } from './dto/consulta-admin-pedidos.dto';
+import type { ActualizarEstadoPagoDto } from './dto/actualizar-estado-pago.dto';
 import { generarNumeroPedido } from './numero-pedido';
+
+const DEPARTAMENTO_ENTREGA = 'Jutiapa';
+const MUNICIPIO_ENTREGA = 'Pasaco';
 
 const DETALLE_SELECT = {
   nombre_producto: true,
@@ -27,6 +34,7 @@ const PEDIDO_ADMIN_SELECT = {
   estado_pago: true,
   total: true,
   fecha_creacion: true,
+  metodo_pago: true,
   departamento_entrega: true,
   municipio_entrega: true,
   direccion_entrega: true,
@@ -48,6 +56,7 @@ export class PedidosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificaciones: NotificacionesService,
+    private readonly storage: StorageService,
   ) {}
 
   async crear(dto: CrearPedidoDto, usuario: UsuarioSesion | null) {
@@ -75,7 +84,7 @@ export class PedidosService {
           cliente,
           generarNumeroPedido(4),
         );
-        void this.notificaciones.avisarPedidoNuevo(pedido.id);
+        await this.notificaciones.avisarPedidoNuevo(pedido.id);
         if (usuario) {
           return {
             id: pedido.id,
@@ -210,13 +219,11 @@ export class PedidosService {
         }
       }
 
-      const departamento = dto.departamento_entrega ?? direccion?.departamento;
-      const municipio = dto.municipio_entrega ?? direccion?.municipio;
       const direccionEntrega =
         dto.direccion_entrega ?? direccion?.direccion_completa;
       const telefono = dto.telefono_entrega ?? direccion?.telefono_contacto;
 
-      if (!departamento || !municipio || !direccionEntrega || !telefono) {
+      if (!direccionEntrega || !telefono) {
         throw new BadRequestException(
           'Indica una dirección guardada o completa los datos de entrega',
         );
@@ -230,8 +237,8 @@ export class PedidosService {
           correo_cliente: cliente.correo,
           direccion_id: direccion?.id ?? null,
           horario_entrega_id: dto.horario_entrega_id ?? null,
-          departamento_entrega: departamento,
-          municipio_entrega: municipio,
+          departamento_entrega: DEPARTAMENTO_ENTREGA,
+          municipio_entrega: MUNICIPIO_ENTREGA,
           direccion_entrega: direccionEntrega,
           referencias_entrega:
             dto.referencias_entrega ??
@@ -302,6 +309,140 @@ export class PedidosService {
     });
   }
 
+  private filtroPedidoPropio(
+    pedidoId: string,
+    usuario: UsuarioSesion | null,
+    tokenSeguimiento?: string,
+  ): Prisma.pedidosWhereInput {
+    if (usuario) {
+      return { id: pedidoId, usuario_id: usuario.id };
+    }
+    if (!tokenSeguimiento || !isUUID(tokenSeguimiento)) {
+      throw new UnauthorizedException('Se requiere una sesión o token válido.');
+    }
+    return {
+      id: pedidoId,
+      usuario_id: null,
+      token_seguimiento: tokenSeguimiento,
+    };
+  }
+
+  async subirComprobante(
+    pedidoId: string,
+    usuario: UsuarioSesion | null,
+    tokenSeguimiento: string | undefined,
+    archivo: Express.Multer.File | undefined,
+  ) {
+    if (!archivo) {
+      throw new BadRequestException('Selecciona una imagen de comprobante.');
+    }
+    const where = this.filtroPedidoPropio(pedidoId, usuario, tokenSeguimiento);
+    const pedido = await this.prisma.pedidos.findFirst({
+      where,
+      select: {
+        id: true,
+        metodo_pago: true,
+        comprobante_url: true,
+        comprobante_public_id: true,
+      },
+    });
+    if (!pedido) throw new NotFoundException('Pedido no encontrado.');
+    if (pedido.metodo_pago !== 'TRANSFERENCIA') {
+      throw new BadRequestException(
+        'Solo los pedidos por transferencia admiten boleta.',
+      );
+    }
+    if (pedido.comprobante_url || pedido.comprobante_public_id) {
+      throw new ConflictException('Este pedido ya tiene una boleta cargada.');
+    }
+
+    const subida = await this.storage.subirBoleta(pedidoId, archivo);
+    let urlTemporal: string;
+    try {
+      urlTemporal = this.storage.urlTemporalBoleta(subida.path, subida.url);
+    } catch (error) {
+      await this.storage.eliminar([subida.path]);
+      throw error;
+    }
+    const fecha = new Date();
+    let actualizacion: { count: number };
+    try {
+      actualizacion = await this.prisma.pedidos.updateMany({
+        where: {
+          ...where,
+          metodo_pago: 'TRANSFERENCIA',
+          comprobante_url: null,
+          comprobante_public_id: null,
+        },
+        data: {
+          comprobante_url: subida.url,
+          comprobante_public_id: subida.path,
+          comprobante_fecha: fecha,
+        },
+      });
+    } catch (error) {
+      await this.storage.eliminar([subida.path]);
+      throw error;
+    }
+
+    if (actualizacion.count !== 1) {
+      await this.storage.eliminar([subida.path]);
+      throw new ConflictException('Este pedido ya tiene una boleta cargada.');
+    }
+
+    void this.notificaciones.avisarBoletaPedido(pedidoId, urlTemporal);
+    return { comprobante_fecha: fecha };
+  }
+
+  async obtenerComprobante(
+    pedidoId: string,
+    usuario: UsuarioSesion | null,
+    tokenSeguimiento?: string,
+  ) {
+    const pedido = await this.prisma.pedidos.findFirst({
+      where: this.filtroPedidoPropio(pedidoId, usuario, tokenSeguimiento),
+      select: {
+        metodo_pago: true,
+        comprobante_url: true,
+        comprobante_public_id: true,
+        comprobante_fecha: true,
+      },
+    });
+    if (!pedido) throw new NotFoundException('Pedido no encontrado.');
+    if (pedido.metodo_pago !== 'TRANSFERENCIA') {
+      throw new BadRequestException(
+        'Este pedido no utiliza transferencia bancaria.',
+      );
+    }
+    if (!pedido.comprobante_url || !pedido.comprobante_public_id) {
+      throw new NotFoundException('Este pedido todavía no tiene boleta.');
+    }
+    return {
+      comprobante_url: this.storage.urlTemporalBoleta(
+        pedido.comprobante_public_id,
+        pedido.comprobante_url,
+      ),
+      comprobante_fecha: pedido.comprobante_fecha,
+    };
+  }
+
+  async actualizarEstadoPago(
+    pedidoId: string,
+    estadoPago: ActualizarEstadoPagoDto['estado_pago'],
+  ) {
+    const actualizacion = await this.prisma.pedidos.updateMany({
+      where: { id: pedidoId },
+      data: { estado_pago: estadoPago },
+    });
+    if (actualizacion.count !== 1) {
+      throw new NotFoundException('Pedido no encontrado.');
+    }
+    return this.prisma.pedidos.findUniqueOrThrow({
+      where: { id: pedidoId },
+      select: { id: true, estado_pago: true },
+    });
+  }
+
   async listarAdmin(consulta: ConsultaAdminPedidosDto) {
     const pagina = consulta.pagina ?? 1;
     const limite = consulta.limite ?? 15;
@@ -346,8 +487,8 @@ export class PedidosService {
     return pedido;
   }
 
-  misPedidos(usuarioId: string) {
-    return this.prisma.pedidos.findMany({
+  async misPedidos(usuarioId: string) {
+    const pedidos = await this.prisma.pedidos.findMany({
       where: { usuario_id: usuarioId },
       orderBy: { fecha_creacion: 'desc' },
       take: 50,
@@ -356,11 +497,18 @@ export class PedidosService {
         numero_pedido: true,
         estado: true,
         estado_pago: true,
+        metodo_pago: true,
+        comprobante_url: true,
+        comprobante_fecha: true,
         direccion_entrega: true,
         total: true,
         fecha_creacion: true,
         detalles_pedidos: { select: DETALLE_SELECT },
       },
     });
+    return pedidos.map(({ comprobante_url, ...pedido }) => ({
+      ...pedido,
+      tiene_comprobante: Boolean(comprobante_url),
+    }));
   }
 }

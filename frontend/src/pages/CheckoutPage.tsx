@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { createOrder } from "../api/orders";
+import { createOrder, uploadOrderReceipt } from "../api/orders";
 import { mensajeError } from "../api/errors";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
+import { SelectorComprobante } from "../features/orders/SelectorComprobante";
 import { useAuthStore } from "../store/authStore";
 import { useCartStore } from "../store/cartStore";
 import type { CrearPedidoInput, PedidoResumen } from "../types/orders";
@@ -26,12 +27,42 @@ export function CheckoutPage() {
   const [pedido, setPedido] = useState<PedidoResumen | null>(null);
   const [pedidoInvitado, setPedidoInvitado] = useState(false);
   const [errorSeguimiento, setErrorSeguimiento] = useState("");
-  const [metodoPago, setMetodoPago] = useState<
-    "EFECTIVO" | "TRANSFERENCIA"
-  >("EFECTIVO");
+  const [archivoBoleta, setArchivoBoleta] = useState<File | null>(null);
+  const [boletaIntentada, setBoletaIntentada] = useState(false);
+  const [boletaCargada, setBoletaCargada] = useState(false);
+  const [boletaError, setBoletaError] = useState("");
+  const [boletaPendiente, setBoletaPendiente] = useState<{
+    pedidoId: string;
+    archivo: File;
+    tokenSeguimiento?: string;
+  } | null>(null);
+  const [metodoPago, setMetodoPago] = useState<"EFECTIVO" | "TRANSFERENCIA">(
+    "EFECTIVO",
+  );
+  const subirBoleta = useMutation({
+    mutationFn: ({
+      pedidoId,
+      archivo,
+      tokenSeguimiento,
+    }: {
+      pedidoId: string;
+      archivo: File;
+      tokenSeguimiento?: string;
+    }) => uploadOrderReceipt(pedidoId, archivo, tokenSeguimiento),
+    onSuccess: () => {
+      setBoletaCargada(true);
+      setBoletaError("");
+    },
+    onError: (error) => setBoletaError(mensajeError(error)),
+  });
   const crearPedido = useMutation({
-    mutationFn: createOrder,
-    onSuccess: (resultado) => {
+    mutationFn: ({
+      input,
+    }: {
+      input: CrearPedidoInput;
+      comprobante: File | null;
+    }) => createOrder(input),
+    onSuccess: (resultado, variables) => {
       setPedido(resultado);
       setPedidoInvitado(!cuentaActiva);
       setErrorSeguimiento("");
@@ -55,6 +86,24 @@ export function CheckoutPage() {
         }
       }
       vaciar();
+      if (variables.comprobante) {
+        setBoletaIntentada(true);
+        if (resultado.id) {
+          const carga = {
+            pedidoId: resultado.id,
+            archivo: variables.comprobante,
+            tokenSeguimiento: cuentaActiva
+              ? undefined
+              : resultado.token_seguimiento,
+          };
+          setBoletaPendiente(carga);
+          subirBoleta.mutate(carga);
+        } else {
+          setBoletaError(
+            "El pedido se creó, pero no recibimos su identificador para adjuntar la boleta. Conserva el comprobante y contacta al restaurante.",
+          );
+        }
+      }
     },
   });
 
@@ -70,8 +119,6 @@ export function CheckoutPage() {
               .trim()
               .toLowerCase(),
           }),
-      departamento_entrega: String(formData.get("departamento")).trim(),
-      municipio_entrega: String(formData.get("municipio")).trim(),
       direccion_entrega: String(formData.get("direccion")).trim(),
       telefono_entrega: String(formData.get("telefono")).trim(),
       referencias_entrega:
@@ -82,7 +129,10 @@ export function CheckoutPage() {
         cantidad: item.cantidad,
       })),
     };
-    crearPedido.mutate(input);
+    crearPedido.mutate({
+      input,
+      comprobante: metodoPago === "TRANSFERENCIA" ? archivoBoleta : null,
+    });
   };
 
   if (pedido) {
@@ -105,6 +155,35 @@ export function CheckoutPage() {
             <strong>{codigoPedido(pedido.numero_pedido)}</strong>.
           </p>
           <p>Total confirmado: {currency.format(Number(pedido.total))}</p>
+          {boletaIntentada && (
+            <div className="mx-auto mt-4 max-w-lg text-left" role="status">
+              {subirBoleta.isPending && (
+                <p className="text-sm text-slate-600">Enviando comprobante…</p>
+              )}
+              {boletaCargada && (
+                <p className="text-sm font-medium text-green-700">
+                  Comprobante cargado correctamente.
+                </p>
+              )}
+              {boletaError && (
+                <div className="space-y-2">
+                  <p className="text-sm text-red-700" role="alert">
+                    El pedido sí se creó. {boletaError}
+                  </p>
+                  {boletaPendiente && (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={subirBoleta.isPending}
+                      onClick={() => subirBoleta.mutate(boletaPendiente)}
+                    >
+                      Reintentar carga de boleta
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {pedidoInvitado ? (
             <>
               <p>
@@ -209,14 +288,6 @@ export function CheckoutPage() {
                 </label>
               </>
             )}
-            <label className="field">
-              <span>Departamento</span>
-              <input name="departamento" required maxLength={100} />
-            </label>
-            <label className="field">
-              <span>Municipio</span>
-              <input name="municipio" required maxLength={120} />
-            </label>
             <label className="field checkout-form__full">
               <span>Dirección completa</span>
               <textarea name="direccion" required rows={3} />
@@ -239,19 +310,24 @@ export function CheckoutPage() {
               <span>Método de pago</span>
               <select
                 value={metodoPago}
-                onChange={(event) =>
-                  setMetodoPago(
-                    event.currentTarget.value as
-                      | "EFECTIVO"
-                      | "TRANSFERENCIA",
-                  )
-                }
+                onChange={(event) => {
+                  const metodo = event.currentTarget.value as
+                    "EFECTIVO" | "TRANSFERENCIA";
+                  setMetodoPago(metodo);
+                  if (metodo !== "TRANSFERENCIA") setArchivoBoleta(null);
+                }}
               >
                 <option value="EFECTIVO">Efectivo</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
               </select>
             </label>
           </div>
+          {metodoPago === "TRANSFERENCIA" && (
+            <SelectorComprobante
+              onChange={setArchivoBoleta}
+              disabled={crearPedido.isPending}
+            />
+          )}
           {crearPedido.isError && (
             <p className="form-alert form-alert--error" role="alert">
               {mensajeError(crearPedido.error)}
@@ -270,9 +346,7 @@ export function CheckoutPage() {
                 <span>
                   {item.cantidad} × {item.nombre}
                 </span>
-                <strong>
-                  {currency.format(item.precio * item.cantidad)}
-                </strong>
+                <strong>{currency.format(item.precio * item.cantidad)}</strong>
               </li>
             ))}
           </ul>
@@ -280,7 +354,9 @@ export function CheckoutPage() {
             <span>Subtotal estimado</span>
             <strong>{currency.format(total)}</strong>
           </div>
-          <p>El servidor valida disponibilidad y calcula el total definitivo.</p>
+          <p>
+            El servidor valida disponibilidad y calcula el total definitivo.
+          </p>
         </aside>
       </div>
     </section>
