@@ -22,3 +22,10 @@ export interface AvisoPedido {
   }>;
   url_panel: string;
 }
+
+export interface AvisoBoleta {
+  numero_pedido: string;
+  nombre_cliente: string;
+  total: number;
+  url: string;
+}

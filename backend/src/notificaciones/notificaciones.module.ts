@@ -12,7 +12,10 @@ const canalNotificacionProvider: Provider = {
       case 'telegram':
         return new TelegramCanal();
       case 'ninguno':
-        return { enviar: async () => undefined };
+        return {
+          enviar: () => Promise.resolve(),
+          enviarBoleta: () => Promise.resolve(),
+        };
       default:
         throw new Error(
           `NOTIFICACIONES_CANAL no reconocido: "${canal}". Valores válidos: telegram, ninguno.`,

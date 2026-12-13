@@ -78,9 +78,48 @@ export class NotificacionesService {
 
       await this.canal.enviar(aviso);
     } catch (error) {
-      const tipoError = error instanceof Error ? error.name : 'Error desconocido';
+      const tipoError =
+        error instanceof Error ? error.name : 'Error desconocido';
       this.logger.error(
         `No se pudo enviar el aviso del pedido ${pedidoId}.`,
+        tipoError,
+      );
+    }
+  }
+
+  async avisarBoletaPedido(pedidoId: string, url: string): Promise<void> {
+    try {
+      const pedido = await this.prisma.pedidos.findUnique({
+        where: { id: pedidoId },
+        select: {
+          numero_pedido: true,
+          nombre_cliente: true,
+          metodo_pago: true,
+          total: true,
+          comprobante_url: true,
+        },
+      });
+
+      if (!pedido || !pedido.nombre_cliente || !pedido.comprobante_url) {
+        throw new Error('No se encontró la boleta del pedido para notificar.');
+      }
+      if (pedido.metodo_pago !== 'TRANSFERENCIA') {
+        throw new Error(
+          'La boleta pertenece a un pedido que no es transferencia.',
+        );
+      }
+
+      await this.canal.enviarBoleta({
+        numero_pedido: pedido.numero_pedido,
+        nombre_cliente: pedido.nombre_cliente,
+        total: Number(pedido.total),
+        url,
+      });
+    } catch (error) {
+      const tipoError =
+        error instanceof Error ? error.name : 'Error desconocido';
+      this.logger.error(
+        `No se pudo enviar la boleta del pedido ${pedidoId}.`,
         tipoError,
       );
     }

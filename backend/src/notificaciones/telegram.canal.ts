@@ -1,4 +1,5 @@
 import type { AvisoPedido } from './aviso-pedido';
+import type { AvisoBoleta } from './aviso-pedido';
 import type { CanalNotificacion } from './canal-notificacion';
 
 export function escaparHtml(texto: string): string {
@@ -77,9 +78,40 @@ export class TelegramCanal implements CanalNotificacion {
     }
 
     if (!response.ok) {
-      throw new Error(
-        `Telegram rechazó el aviso (HTTP ${response.status}).`,
+      throw new Error(`Telegram rechazó el aviso (HTTP ${response.status}).`);
+    }
+  }
+
+  async enviarBoleta(aviso: AvisoBoleta): Promise<void> {
+    const caption = [
+      '<b>Nueva boleta de transferencia</b>',
+      `<b>Pedido:</b> ${escaparHtml(aviso.numero_pedido)}`,
+      `<b>Cliente:</b> ${escaparHtml(aviso.nombre_cliente)}`,
+      `<b>Total:</b> ${formatearMonto(aviso.total)}`,
+    ].join('\n');
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.telegram.org/bot${this.token}/sendPhoto`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: this.chatId,
+            photo: aviso.url,
+            caption,
+            parse_mode: 'HTML',
+          }),
+          signal: AbortSignal.timeout(5000),
+        },
       );
+    } catch {
+      throw new Error('No fue posible enviar la boleta por Telegram.');
+    }
+
+    if (!response.ok) {
+      throw new Error(`Telegram rechazó la boleta (HTTP ${response.status}).`);
     }
   }
 }
