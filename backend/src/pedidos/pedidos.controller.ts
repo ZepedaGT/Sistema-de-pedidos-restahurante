@@ -2,18 +2,27 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { memoryStorage } from 'multer';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -69,5 +78,54 @@ export class PedidosController {
   @ApiResponse({ status: 404, description: 'Pedido no encontrado' })
   seguimiento(@Query() consulta: ConsultaSeguimientoPedidoDto) {
     return this.pedidosService.seguimiento(consulta.numero, consulta.token);
+  }
+
+  @Post(':id/boleta')
+  @UseGuards(OptionalJwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('comprobante', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        comprobante: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: 'Adjuntar una boleta a un pedido propio por transferencia',
+  })
+  subirComprobante(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() archivo: Express.Multer.File | undefined,
+    @Headers('x-order-token') tokenSeguimiento: string | undefined,
+    @Req() req: RequestConUsuarioOpcional,
+  ) {
+    return this.pedidosService.subirComprobante(
+      id,
+      req.user ?? null,
+      tokenSeguimiento,
+      archivo,
+    );
+  }
+
+  @Get(':id/boleta')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Consultar la boleta de un pedido propio' })
+  obtenerComprobante(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('x-order-token') tokenSeguimiento: string | undefined,
+    @Req() req: RequestConUsuarioOpcional,
+  ) {
+    return this.pedidosService.obtenerComprobante(
+      id,
+      req.user ?? null,
+      tokenSeguimiento,
+    );
   }
 }

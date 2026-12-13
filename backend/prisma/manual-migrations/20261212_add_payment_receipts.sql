@@ -1,0 +1,11 @@
+BEGIN;
+
+ALTER TYPE public.estado_pago
+  ADD VALUE IF NOT EXISTS 'CANCELADO';
+
+ALTER TABLE public.pedidos
+  ADD COLUMN IF NOT EXISTS comprobante_url TEXT,
+  ADD COLUMN IF NOT EXISTS comprobante_public_id VARCHAR(255),
+  ADD COLUMN IF NOT EXISTS comprobante_fecha TIMESTAMPTZ(6);
+
+COMMIT;
