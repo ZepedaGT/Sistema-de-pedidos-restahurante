@@ -59,8 +59,6 @@ export class NotificacionesService {
           telefono: pedido.telefono_entrega,
         },
         entrega: {
-          departamento: pedido.departamento_entrega,
-          municipio: pedido.municipio_entrega,
           direccion: pedido.direccion_entrega,
           referencias: pedido.referencias_entrega ?? '',
         },

@@ -6,8 +6,6 @@ export interface AvisoPedido {
     telefono: string;
   };
   entrega: {
-    departamento: string;
-    municipio: string;
     direccion: string;
     referencias: string;
   };

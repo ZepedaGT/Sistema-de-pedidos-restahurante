@@ -50,7 +50,7 @@ export class TelegramCanal implements CanalNotificacion {
       `<b>Hora:</b> ${escaparHtml(hora)}`,
       `<b>Cliente:</b> ${escaparHtml(aviso.cliente.nombre)}`,
       `<b>Teléfono:</b> ${escaparHtml(aviso.cliente.telefono)}`,
-      `<b>Entrega:</b> ${escaparHtml(aviso.entrega.direccion)}, ${escaparHtml(aviso.entrega.municipio)}, ${escaparHtml(aviso.entrega.departamento)}${referencias}`,
+      `<b>Entrega:</b> ${escaparHtml(aviso.entrega.direccion)}${referencias}`,
       `<b>Pago:</b> ${escaparHtml(aviso.pago.metodo)}`,
       lineasItems,
       `<b>Total:</b> ${formatearMonto(aviso.pago.total)}`,
