@@ -39,8 +39,9 @@ export interface PedidoCliente {
 export interface CrearPedidoInput {
   nombre_cliente?: string;
   correo_cliente?: string;
-  direccion_entrega: string;
-  telefono_entrega: string;
+  direccion_id?: string;
+  direccion_entrega?: string;
+  telefono_entrega?: string;
   referencias_entrega?: string;
   metodo_pago: MetodoPago;
   items: { producto_id: string; cantidad: number }[];

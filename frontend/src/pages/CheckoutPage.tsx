@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import {
+  eliminarDireccion,
+  guardarDireccion,
+  listarDirecciones,
+} from "../api/direcciones";
 import { createOrder, uploadOrderReceipt } from "../api/orders";
 import { mensajeError } from "../api/errors";
 import { Button } from "../components/ui/Button";
@@ -7,9 +14,9 @@ import { Icon } from "../components/ui/Icon";
 import { SelectorComprobante } from "../features/orders/SelectorComprobante";
 import { useAuthStore } from "../store/authStore";
 import { useCartStore } from "../store/cartStore";
+import type { DireccionGuardada } from "../types/direcciones";
 import type { CrearPedidoInput, PedidoResumen } from "../types/orders";
 import { codigoPedido, guardarPedidoInvitado } from "../utils/pedidos";
-import { useMutation } from "@tanstack/react-query";
 import "../features/productos/productos.css";
 
 const currency = new Intl.NumberFormat("es-GT", {
@@ -24,6 +31,8 @@ export function CheckoutPage() {
   const items = useCartStore((state) => state.items);
   const total = useCartStore((state) => state.total);
   const vaciar = useCartStore((state) => state.vaciar);
+  const queryClient = useQueryClient();
+  const formularioRef = useRef<HTMLFormElement>(null);
   const [pedido, setPedido] = useState<PedidoResumen | null>(null);
   const [pedidoInvitado, setPedidoInvitado] = useState(false);
   const [errorSeguimiento, setErrorSeguimiento] = useState("");
@@ -36,6 +45,55 @@ export function CheckoutPage() {
     archivo: File;
     tokenSeguimiento?: string;
   } | null>(null);
+  const [direccionSeleccionadaId, setDireccionSeleccionadaId] = useState("");
+  const [direccionPendienteEliminar, setDireccionPendienteEliminar] =
+    useState<DireccionGuardada | null>(null);
+  const [mostrarFormularioDireccion, setMostrarFormularioDireccion] =
+    useState(false);
+  const [mostrarPago, setMostrarPago] = useState(false);
+  const [direccionNueva, setDireccionNueva] = useState({
+    direccion_completa: "",
+    referencias_adicionales: "",
+    telefono_contacto: "",
+  });
+  const direccionesQuery = useQuery({
+    queryKey: ["mis-direcciones", usuario?.id],
+    queryFn: listarDirecciones,
+    enabled: cuentaActiva,
+  });
+  const direccionSeleccionada =
+    direccionesQuery.data?.find(
+      (direccion) => direccion.id === direccionSeleccionadaId,
+    ) ?? (direccionSeleccionadaId ? undefined : direccionesQuery.data?.[0]);
+  const guardarDireccionMutation = useMutation({
+    mutationFn: guardarDireccion,
+    onSuccess: async (direccion) => {
+      setDireccionSeleccionadaId(direccion.id);
+      setMostrarFormularioDireccion(false);
+      setMostrarPago(false);
+      setDireccionNueva({
+        direccion_completa: "",
+        referencias_adicionales: "",
+        telefono_contacto: "",
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["mis-direcciones", usuario?.id],
+      });
+    },
+  });
+  const eliminarDireccionMutation = useMutation({
+    mutationFn: eliminarDireccion,
+    onSuccess: async (_resultado, direccionId) => {
+      setDireccionPendienteEliminar(null);
+      if (direccionSeleccionadaId === direccionId) {
+        setDireccionSeleccionadaId("");
+        setMostrarPago(false);
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ["mis-direcciones", usuario?.id],
+      });
+    },
+  });
   const [metodoPago, setMetodoPago] = useState<"EFECTIVO" | "TRANSFERENCIA">(
     "EFECTIVO",
   );
@@ -110,6 +168,14 @@ export function CheckoutPage() {
   const enviar = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const datosEntrega = cuentaActiva
+      ? { direccion_id: direccionSeleccionada?.id }
+      : {
+          direccion_entrega: String(formData.get("direccion")).trim(),
+          telefono_entrega: String(formData.get("telefono")).trim(),
+          referencias_entrega:
+            String(formData.get("referencias") ?? "").trim() || undefined,
+        };
     const input: CrearPedidoInput = {
       ...(cuentaActiva
         ? {}
@@ -119,10 +185,7 @@ export function CheckoutPage() {
               .trim()
               .toLowerCase(),
           }),
-      direccion_entrega: String(formData.get("direccion")).trim(),
-      telefono_entrega: String(formData.get("telefono")).trim(),
-      referencias_entrega:
-        String(formData.get("referencias") ?? "").trim() || undefined,
+      ...datosEntrega,
       metodo_pago: metodoPago,
       items: items.map((item) => ({
         producto_id: item.productoId,
@@ -132,6 +195,21 @@ export function CheckoutPage() {
     crearPedido.mutate({
       input,
       comprobante: metodoPago === "TRANSFERENCIA" ? archivoBoleta : null,
+    });
+  };
+
+  const continuarAlPago = () => {
+    if (cuentaActiva && !direccionSeleccionada) return;
+    if (!cuentaActiva && !formularioRef.current?.reportValidity()) return;
+    setMostrarPago(true);
+  };
+
+  const guardarDireccionNueva = () => {
+    guardarDireccionMutation.mutate({
+      direccion_completa: direccionNueva.direccion_completa.trim(),
+      referencias_adicionales:
+        direccionNueva.referencias_adicionales.trim() || undefined,
+      telefono_contacto: direccionNueva.telefono_contacto.trim(),
     });
   };
 
@@ -251,19 +329,191 @@ export function CheckoutPage() {
       </header>
 
       <div className="checkout-layout">
-        <form className="checkout-form" onSubmit={enviar}>
+        <form ref={formularioRef} className="checkout-form" onSubmit={enviar}>
           <div className="producto-form__grid">
             {cuentaActiva ? (
-              <>
-                <label className="field">
-                  <span>Nombre</span>
-                  <input value={usuario?.nombre_completo ?? ""} readOnly />
-                </label>
-                <label className="field">
-                  <span>Correo electrónico</span>
-                  <input value={usuario?.correo ?? ""} readOnly />
-                </label>
-              </>
+              <section className="checkout-form__full space-y-4">
+                <div>
+                  <span className="eyebrow">DIRECCIÓN DE ENTREGA</span>
+                  <h2 className="mt-1 text-lg font-bold">
+                    Elige una dirección guardada
+                  </h2>
+                </div>
+                {direccionesQuery.isPending && (
+                  <p className="text-sm text-slate-600">
+                    Cargando tus direcciones…
+                  </p>
+                )}
+                {direccionesQuery.isError && (
+                  <div className="form-alert form-alert--error" role="alert">
+                    {mensajeError(direccionesQuery.error)}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void direccionesQuery.refetch()}
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                )}
+                {direccionesQuery.data?.map((direccion) => (
+                  <article
+                    key={direccion.id}
+                    className={`rounded-2xl border p-4 ${
+                      direccionSeleccionada?.id === direccion.id
+                        ? "border-[var(--color-red)] bg-red-50/50"
+                        : "border-[var(--color-border)] bg-white"
+                    }`}
+                  >
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="radio"
+                        name="direccion_guardada"
+                        value={direccion.id}
+                        checked={direccionSeleccionada?.id === direccion.id}
+                        onChange={() => {
+                          setDireccionSeleccionadaId(direccion.id);
+                          setMostrarPago(false);
+                        }}
+                      />
+                      <span className="grid gap-1 text-sm">
+                        <strong>
+                          {direccion.nombre_referencia || "Dirección"}
+                        </strong>
+                        <span>{direccion.direccion_completa}</span>
+                        <span className="text-slate-600">
+                          {direccion.telefono_contacto}
+                        </span>
+                        {direccion.referencias_adicionales && (
+                          <span className="text-slate-600">
+                            Ref.: {direccion.referencias_adicionales}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      className="text-button mt-2"
+                      disabled={eliminarDireccionMutation.isPending}
+                      onClick={() => {
+                        eliminarDireccionMutation.reset();
+                        setDireccionPendienteEliminar(direccion);
+                      }}
+                    >
+                      Eliminar dirección
+                    </button>
+                  </article>
+                ))}
+                {direccionesQuery.data &&
+                  direccionesQuery.data.length < 3 &&
+                  !mostrarFormularioDireccion && (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => setMostrarFormularioDireccion(true)}
+                    >
+                      Agregar dirección
+                    </button>
+                  )}
+                {direccionesQuery.data &&
+                  direccionesQuery.data.length >= 3 &&
+                  !mostrarFormularioDireccion && (
+                    <p className="text-sm text-slate-600">
+                      Ya guardaste el máximo de 3 direcciones. Elimina una para
+                      agregar otra.
+                    </p>
+                  )}
+                {(mostrarFormularioDireccion ||
+                  direccionesQuery.data?.length === 0) && (
+                  <div className="grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <h3 className="font-bold sm:col-span-2">
+                      {direccionesQuery.data?.length
+                        ? "Nueva dirección"
+                        : "Guarda tu primera dirección"}
+                    </h3>
+                    <label className="field">
+                      <span>Teléfono de contacto</span>
+                      <input
+                        type="tel"
+                        minLength={8}
+                        maxLength={30}
+                        value={direccionNueva.telefono_contacto}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDireccionNueva((actual) => ({
+                            ...actual,
+                            telefono_contacto: value,
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="field sm:col-span-2">
+                      <span>Dirección completa</span>
+                      <textarea
+                        rows={3}
+                        maxLength={500}
+                        value={direccionNueva.direccion_completa}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDireccionNueva((actual) => ({
+                            ...actual,
+                            direccion_completa: value,
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="field sm:col-span-2">
+                      <span>Referencias adicionales (opcional)</span>
+                      <input
+                        maxLength={255}
+                        value={direccionNueva.referencias_adicionales}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDireccionNueva((actual) => ({
+                            ...actual,
+                            referencias_adicionales: value,
+                          }));
+                        }}
+                      />
+                    </label>
+                    {guardarDireccionMutation.isError && (
+                      <p
+                        className="form-alert form-alert--error sm:col-span-2"
+                        role="alert"
+                      >
+                        {mensajeError(guardarDireccionMutation.error)}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                      <Button
+                        type="button"
+                        disabled={guardarDireccionMutation.isPending}
+                        onClick={guardarDireccionNueva}
+                      >
+                        {guardarDireccionMutation.isPending
+                          ? "Guardando…"
+                          : "Guardar dirección"}
+                      </Button>
+                      {direccionesQuery.data?.length ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={guardarDireccionMutation.isPending}
+                          onClick={() => setMostrarFormularioDireccion(false)}
+                        >
+                          Cancelar
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
+                {eliminarDireccionMutation.isError &&
+                  !direccionPendienteEliminar && (
+                    <p className="form-alert form-alert--error" role="alert">
+                      {mensajeError(eliminarDireccionMutation.error)}
+                    </p>
+                  )}
+              </section>
             ) : (
               <>
                 <label className="field">
@@ -286,56 +536,83 @@ export function CheckoutPage() {
                     autoComplete="email"
                   />
                 </label>
+                <label className="field checkout-form__full">
+                  <span>Dirección completa</span>
+                  <textarea name="direccion" required rows={3} />
+                </label>
+                <label className="field">
+                  <span>Teléfono de contacto</span>
+                  <input
+                    name="telefono"
+                    required
+                    type="tel"
+                    minLength={8}
+                    maxLength={30}
+                  />
+                </label>
+                <label className="field">
+                  <span>Referencias adicionales (opcional)</span>
+                  <input name="referencias" maxLength={255} />
+                </label>
               </>
             )}
-            <label className="field checkout-form__full">
-              <span>Dirección completa</span>
-              <textarea name="direccion" required rows={3} />
-            </label>
-            <label className="field">
-              <span>Teléfono de contacto</span>
-              <input
-                name="telefono"
-                required
-                type="tel"
-                minLength={8}
-                maxLength={30}
-              />
-            </label>
-            <label className="field">
-              <span>Referencias adicionales (opcional)</span>
-              <input name="referencias" maxLength={255} />
-            </label>
-            <label className="field">
-              <span>Método de pago</span>
-              <select
-                value={metodoPago}
-                onChange={(event) => {
-                  const metodo = event.currentTarget.value as
-                    "EFECTIVO" | "TRANSFERENCIA";
-                  setMetodoPago(metodo);
-                  if (metodo !== "TRANSFERENCIA") setArchivoBoleta(null);
-                }}
-              >
-                <option value="EFECTIVO">Efectivo</option>
-                <option value="TRANSFERENCIA">Transferencia</option>
-              </select>
-            </label>
           </div>
-          {metodoPago === "TRANSFERENCIA" && (
-            <SelectorComprobante
-              onChange={setArchivoBoleta}
-              disabled={crearPedido.isPending}
-            />
+          {!mostrarPago ? (
+            <Button
+              type="button"
+              disabled={
+                (cuentaActiva && !direccionSeleccionada) ||
+                direccionesQuery.isLoading
+              }
+              onClick={continuarAlPago}
+            >
+              Continuar al método de pago
+            </Button>
+          ) : (
+            <section className="mt-5 grid gap-4">
+              <h2 className="text-lg font-bold">Método de pago</h2>
+              <label className="field">
+                <span>Selecciona cómo deseas pagar</span>
+                <select
+                  value={metodoPago}
+                  onChange={(event) => {
+                    const metodo = event.currentTarget.value as
+                      "EFECTIVO" | "TRANSFERENCIA";
+                    setMetodoPago(metodo);
+                    if (metodo !== "TRANSFERENCIA") setArchivoBoleta(null);
+                  }}
+                >
+                  <option value="EFECTIVO">Efectivo</option>
+                  <option value="TRANSFERENCIA">Transferencia</option>
+                </select>
+              </label>
+              {metodoPago === "TRANSFERENCIA" && (
+                <SelectorComprobante
+                  onChange={setArchivoBoleta}
+                  disabled={crearPedido.isPending}
+                />
+              )}
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setMostrarPago(false)}
+                >
+                  Cambiar dirección
+                </Button>
+                <Button type="submit" disabled={crearPedido.isPending}>
+                  {crearPedido.isPending
+                    ? "Enviando pedido…"
+                    : "Confirmar pedido"}
+                </Button>
+              </div>
+            </section>
           )}
           {crearPedido.isError && (
             <p className="form-alert form-alert--error" role="alert">
               {mensajeError(crearPedido.error)}
             </p>
           )}
-          <Button type="submit" disabled={crearPedido.isPending}>
-            {crearPedido.isPending ? "Enviando pedido…" : "Confirmar pedido"}
-          </Button>
         </form>
 
         <aside className="carrito-resumen checkout-resumen">
@@ -359,6 +636,75 @@ export function CheckoutPage() {
           </p>
         </aside>
       </div>
+      {direccionPendienteEliminar &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
+            onMouseDown={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                !eliminarDireccionMutation.isPending
+              ) {
+                setDireccionPendienteEliminar(null);
+              }
+            }}
+          >
+            <section
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="eliminar-direccion-titulo"
+              aria-describedby="eliminar-direccion-descripcion"
+              className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"
+            >
+              <span className="eyebrow">MIS DIRECCIONES</span>
+              <h2
+                id="eliminar-direccion-titulo"
+                className="mt-1 text-xl font-extrabold text-slate-900"
+              >
+                Eliminar dirección
+              </h2>
+              <p
+                id="eliminar-direccion-descripcion"
+                className="mt-2 text-sm text-slate-600"
+              >
+                ¿Seguro que quieres eliminar esta dirección? Los pedidos
+                anteriores conservarán sus datos de entrega.
+              </p>
+              <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm font-medium text-slate-800">
+                {direccionPendienteEliminar.direccion_completa}
+              </p>
+              {eliminarDireccionMutation.isError && (
+                <p className="form-alert form-alert--error mt-3" role="alert">
+                  {mensajeError(eliminarDireccionMutation.error)}
+                </p>
+              )}
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={eliminarDireccionMutation.isPending}
+                  onClick={() => setDireccionPendienteEliminar(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={eliminarDireccionMutation.isPending}
+                  onClick={() =>
+                    eliminarDireccionMutation.mutate(
+                      direccionPendienteEliminar.id,
+                    )
+                  }
+                >
+                  {eliminarDireccionMutation.isPending
+                    ? "Eliminando…"
+                    : "Sí, eliminar"}
+                </Button>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }
