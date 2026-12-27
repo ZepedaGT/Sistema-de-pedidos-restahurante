@@ -41,17 +41,8 @@ export interface CrearProductoInput {
   nombre: string;
   descripcion?: string;
   precio: number;
-  existencia?: number;
   estado?: EstadoProducto;
   categoria_id?: string | null;
 }
 
-export type ActualizarProductoInput = Partial<
-  Omit<CrearProductoInput, "existencia">
->;
-
-export interface AjustarStockInput {
-  tipo_movimiento: "ENTRADA" | "SALIDA";
-  cantidad: number;
-  motivo?: string;
-}
+export type ActualizarProductoInput = Partial<CrearProductoInput>;

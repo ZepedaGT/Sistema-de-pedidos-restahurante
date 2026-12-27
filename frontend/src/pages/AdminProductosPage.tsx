@@ -1,17 +1,33 @@
 
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ImagenesAdmin } from "../features/productos/ImagenesAdmin";
 import {
   mensajeError,
+  useActualizarProducto,
   useAdminProductos,
+  useCrearProducto,
+  useDesactivarProducto,
+  useSubirImagenes,
 } from "../features/productos/useProductos";
-import type { Producto } from "../types/productos";
+import { ProductoForm } from "../features/productos/ProductoForm";
+import type { CrearProductoInput, Producto } from "../types/productos";
 import "../features/productos/productos.css";
 
 export function AdminProductosPage() {
-  const [buscar, setBuscar] = useState("");
-  const [pagina, setPagina] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const buscar = params.get("buscar") ?? "";
+  const pagina = Math.max(1, Number(params.get("pagina")) || 1);
   const [gestionarId, setGestionarId] = useState<string | null>(null);
+  const [editarId, setEditarId] = useState<string | null>(null);
+  const [formularioNuevo, setFormularioNuevo] = useState(false);
+  const [errorAccion, setErrorAccion] = useState("");
+  const crear = useCrearProducto();
+  const actualizar = useActualizarProducto();
+  const desactivar = useDesactivarProducto();
+  const subirImagenes = useSubirImagenes();
+  const accionPendiente =
+    crear.isPending || actualizar.isPending || subirImagenes.isPending;
 
   const productos = useAdminProductos({
     buscar: buscar.trim() || undefined,
@@ -23,6 +39,35 @@ export function AdminProductosPage() {
   const seleccionado = items.find(
     (producto: Producto) => producto.id === gestionarId,
   );
+  const productoEditado = items.find((producto) => producto.id === editarId);
+
+  const guardarProducto = async (
+    input: CrearProductoInput,
+    archivos: File[],
+  ) => {
+    setErrorAccion("");
+    let producto: Producto;
+    try {
+      producto = productoEditado
+        ? await actualizar.mutateAsync({
+            id: productoEditado.id,
+            input,
+          })
+        : await crear.mutateAsync(input);
+    } catch (error) {
+      setErrorAccion(mensajeError(error));
+      return;
+    }
+    setEditarId(null);
+    setFormularioNuevo(false);
+    if (archivos.length) {
+      try {
+        await subirImagenes.mutateAsync({ id: producto.id, archivos });
+      } catch (error) {
+        setErrorAccion(mensajeError(error));
+      }
+    }
+  };
 
   return (
     <section className="admin-productos-page content-width">
@@ -35,7 +80,39 @@ export function AdminProductosPage() {
           </h1>
           <p>Administra las fotografías de los productos de la tienda.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <Link className="button button--secondary" to="/admin/pedidos">
+            Administrar pedidos
+          </Link>
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => {
+              setEditarId(null);
+              setFormularioNuevo(true);
+              setErrorAccion("");
+            }}
+          >
+            Crear producto
+          </button>
+        </div>
       </header>
+
+      {errorAccion && !formularioNuevo && !editarId && (
+        <p className="form-alert form-alert--error" role="alert">
+          {errorAccion}
+        </p>
+      )}
+
+      {formularioNuevo && (
+        <ProductoForm
+          key="nuevo-producto"
+          pendiente={accionPendiente}
+          error={errorAccion}
+          onGuardar={guardarProducto}
+          onCancelar={() => setFormularioNuevo(false)}
+        />
+      )}
 
       <div className="admin-filtros">
         <label className="field">
@@ -45,8 +122,11 @@ export function AdminProductosPage() {
             value={buscar}
             placeholder="Nombre o código"
             onChange={(event) => {
-              setBuscar(event.currentTarget.value);
-              setPagina(1);
+              setParams((actual) => {
+                actual.set("buscar", event.currentTarget.value);
+                actual.set("pagina", "1");
+                return actual;
+              });
             }}
           />
         </label>
@@ -109,6 +189,17 @@ export function AdminProductosPage() {
                     <button
                       type="button"
                       className="button button--secondary"
+                      onClick={() => {
+                        setEditarId(producto.id);
+                        setFormularioNuevo(false);
+                        setErrorAccion("");
+                      }}
+                    >
+                      Editar producto
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--secondary"
                       onClick={() =>
                         setGestionarId((actual) =>
                           actual === producto.id
@@ -121,8 +212,38 @@ export function AdminProductosPage() {
                         ? "Cerrar imágenes"
                         : "Gestionar imágenes"}
                     </button>
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={desactivar.isPending}
+                      onClick={async () => {
+                        if (!window.confirm(`¿Desactivar ${producto.nombre}?`)) {
+                          return;
+                        }
+                        setErrorAccion("");
+                        try {
+                          await desactivar.mutateAsync(producto.id);
+                        } catch (error) {
+                          setErrorAccion(mensajeError(error));
+                        }
+                      }}
+                    >
+                      Desactivar
+                    </button>
                   </div>
 
+                  {editarId === producto.id && (
+                    <div className="admin-producto__gestion">
+                      <ProductoForm
+                        key={producto.id}
+                        producto={producto}
+                        pendiente={accionPendiente}
+                        error={errorAccion}
+                        onGuardar={guardarProducto}
+                        onCancelar={() => setEditarId(null)}
+                      />
+                    </div>
+                  )}
                   {gestionarId === producto.id && (
                     <div className="admin-producto__gestion">
                       <ImagenesAdmin producto={producto} />
@@ -141,7 +262,12 @@ export function AdminProductosPage() {
               type="button"
               className="button button--secondary"
               disabled={pagina <= 1 || productos.isFetching}
-              onClick={() => setPagina((actual) => actual - 1)}
+              onClick={() =>
+                setParams((actual) => {
+                  actual.set("pagina", String(pagina - 1));
+                  return actual;
+                })
+              }
             >
               Anterior
             </button>
@@ -158,7 +284,12 @@ export function AdminProductosPage() {
                 pagina >= productos.data.total_paginas ||
                 productos.isFetching
               }
-              onClick={() => setPagina((actual) => actual + 1)}
+              onClick={() =>
+                setParams((actual) => {
+                  actual.set("pagina", String(pagina + 1));
+                  return actual;
+                })
+              }
             >
               Siguiente
             </button>

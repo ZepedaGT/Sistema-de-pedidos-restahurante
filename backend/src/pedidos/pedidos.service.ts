@@ -16,6 +16,7 @@ import { ConsultaAdminPedidosDto } from './dto/consulta-admin-pedidos.dto';
 import type { ActualizarEstadoPagoDto } from './dto/actualizar-estado-pago.dto';
 import type { GuardarDireccionDto } from './dto/guardar-direccion.dto';
 import { generarNumeroPedido } from './numero-pedido';
+import { CodigoError } from '../common/errors/codigos-error';
 
 const DEPARTAMENTO_ENTREGA = 'Jutiapa';
 const MUNICIPIO_ENTREGA = 'Pasaco';
@@ -179,9 +180,10 @@ export class PedidosService {
           throw new BadRequestException('Producto no disponible');
         }
         if (producto.existencia < item.cantidad) {
-          throw new BadRequestException(
-            `Existencia insuficiente para ${producto.nombre}. Disponible: ${producto.existencia}.`,
-          );
+          throw new BadRequestException({
+            codigo: CodigoError.STOCK_INSUFICIENTE,
+            mensaje: `Existencia insuficiente para ${producto.nombre}. Disponible: ${producto.existencia}.`,
+          });
         }
 
         const precio = producto.precio;

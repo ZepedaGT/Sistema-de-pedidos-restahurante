@@ -10,7 +10,7 @@ import { StorageService } from '../storage.service';
 import { CrearProductoDto } from './dto/crear-producto.dto';
 import { ActualizarProductoDto } from './dto/actualizar-producto.dto';
 import { ConsultaProductosDto } from './dto/consulta-productos.dto';
-import { AjustarStockDto } from './dto/ajustar-stock.dto';
+import { CodigoError } from '../common/errors/codigos-error';
 
 const MAX_IMAGENES = 8;
 
@@ -33,21 +33,6 @@ export class ProductosService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
   ) {}
-
-  private traducirError(error: unknown): never {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2002') {
-        throw new ConflictException('Ya existe un producto con ese código.');
-      }
-      if (error.code === 'P2003') {
-        throw new BadRequestException('La categoría indicada no existe.');
-      }
-      if (error.code === 'P2025') {
-        throw new NotFoundException('Producto no encontrado.');
-      }
-    }
-    throw error;
-  }
 
   // ---------- Lectura ----------
 
@@ -104,7 +89,6 @@ export class ProductosService {
   // ---------- Gestión ----------
 
   async crear(dto: CrearProductoDto) {
-    const existencia = dto.existencia ?? 0;
     try {
       return await this.prisma.productos.create({
         data: {
@@ -112,16 +96,41 @@ export class ProductosService {
           nombre: dto.nombre,
           descripcion: dto.descripcion ?? null,
           precio: dto.precio,
-          existencia,
-          estado:
-            dto.estado ??
-            (existencia > 0 ? estado_producto.ACTIVO : estado_producto.AGOTADO),
+          existencia: 0,
+          estado: dto.estado ?? estado_producto.AGOTADO,
           categoria_id: dto.categoria_id ?? null,
         },
         include: INCLUDE,
       });
     } catch (error) {
-      this.traducirError(error);
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          codigo: CodigoError.CONFLICTO,
+          mensaje: 'Ya existe un producto con ese código.',
+        });
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new BadRequestException({
+          codigo: CodigoError.VALIDACION,
+          mensaje: 'La categoría indicada no existe.',
+        });
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException({
+          codigo: CodigoError.NO_ENCONTRADO,
+          mensaje: 'Producto no encontrado.',
+        });
+      }
+      throw error;
     }
   }
 
@@ -134,7 +143,16 @@ export class ProductosService {
         include: INCLUDE,
       });
     } catch (error) {
-      this.traducirError(error);
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          codigo: CodigoError.CONFLICTO,
+          mensaje: 'Ya existe un producto con ese código.',
+        });
+      }
+      throw error;
     }
   }
 
@@ -147,7 +165,6 @@ export class ProductosService {
     });
     return { mensaje: 'Producto desactivado. Ya no aparece en el catálogo.' };
   }
-
 
   // ---------- Imágenes ----------
 

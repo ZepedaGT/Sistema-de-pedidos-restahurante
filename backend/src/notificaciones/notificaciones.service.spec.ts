@@ -36,8 +36,6 @@ describe('TelegramCanal', () => {
       fecha: '2026-12-12T18:00:00.000Z',
       cliente: { nombre: 'A&B <Ana>', telefono: '5555-1234' },
       entrega: {
-        departamento: 'Guatemala',
-        municipio: 'Mixco',
         direccion: '<calle & 1>',
         referencias: 'Casa > tienda',
       },
@@ -113,8 +111,6 @@ describe('NotificacionesService', () => {
       fecha: '2026-12-12T18:00:00.000Z',
       cliente: { nombre: 'Ana Cliente', telefono: '5555-1234' },
       entrega: {
-        departamento: 'Guatemala',
-        municipio: 'Mixco',
         direccion: 'Zona 1, casa 4',
         referencias: 'Portón azul',
       },

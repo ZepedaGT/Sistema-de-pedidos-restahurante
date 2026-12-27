@@ -1,4 +1,6 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -8,16 +10,17 @@ import {
   listarDirecciones,
 } from "../api/direcciones";
 import { createOrder, uploadOrderReceipt } from "../api/orders";
-import { mensajeError } from "../api/errors";
+import { erroresPorCampo, mensajeError } from "../api/errors";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { SelectorComprobante } from "../features/orders/SelectorComprobante";
 import { useAuthStore } from "../store/authStore";
-import { useCartStore } from "../store/cartStore";
+import { selectCartTotal, useCartStore } from "../store/cartStore";
 import type { DireccionGuardada } from "../types/direcciones";
 import type { CrearPedidoInput, PedidoResumen } from "../types/orders";
 import { codigoPedido, guardarPedidoInvitado } from "../utils/pedidos";
 import "../features/productos/productos.css";
+import { checkoutSchema, type CheckoutValues } from "../features/orders/schemas";
 
 const currency = new Intl.NumberFormat("es-GT", {
   style: "currency",
@@ -25,11 +28,22 @@ const currency = new Intl.NumberFormat("es-GT", {
 });
 
 export function CheckoutPage() {
+  const checkoutForm = useForm<CheckoutValues>({
+    resolver: zodResolver(checkoutSchema),
+    defaultValues: {
+      nombre_cliente: "",
+      correo_cliente: "",
+      direccion_entrega: "",
+      telefono_entrega: "",
+      referencias_entrega: "",
+      metodo_pago: "EFECTIVO",
+    },
+  });
   const usuario = useAuthStore((state) => state.usuario);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const cuentaActiva = isAuthenticated && Boolean(usuario);
   const items = useCartStore((state) => state.items);
-  const total = useCartStore((state) => state.total);
+  const total = useCartStore(selectCartTotal);
   const vaciar = useCartStore((state) => state.vaciar);
   const queryClient = useQueryClient();
   const formularioRef = useRef<HTMLFormElement>(null);
@@ -120,6 +134,20 @@ export function CheckoutPage() {
       input: CrearPedidoInput;
       comprobante: File | null;
     }) => createOrder(input),
+    meta: { manejaError: true },
+    onError: (error) => {
+      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
+        if (
+          campo === "nombre_cliente" ||
+          campo === "correo_cliente" ||
+          campo === "direccion_entrega" ||
+          campo === "telefono_entrega" ||
+          campo === "referencias_entrega"
+        ) {
+          checkoutForm.setError(campo, { message: mensaje });
+        }
+      }
+    },
     onSuccess: (resultado, variables) => {
       setPedido(resultado);
       setPedidoInvitado(!cuentaActiva);
@@ -165,25 +193,20 @@ export function CheckoutPage() {
     },
   });
 
-  const enviar = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+  const enviar = (values: CheckoutValues) => {
     const datosEntrega = cuentaActiva
       ? { direccion_id: direccionSeleccionada?.id }
       : {
-          direccion_entrega: String(formData.get("direccion")).trim(),
-          telefono_entrega: String(formData.get("telefono")).trim(),
-          referencias_entrega:
-            String(formData.get("referencias") ?? "").trim() || undefined,
+          direccion_entrega: values.direccion_entrega?.trim(),
+          telefono_entrega: values.telefono_entrega?.trim(),
+          referencias_entrega: values.referencias_entrega?.trim() || undefined,
         };
     const input: CrearPedidoInput = {
       ...(cuentaActiva
         ? {}
         : {
-            nombre_cliente: String(formData.get("nombre_cliente")).trim(),
-            correo_cliente: String(formData.get("correo_cliente"))
-              .trim()
-              .toLowerCase(),
+            nombre_cliente: values.nombre_cliente?.trim(),
+            correo_cliente: values.correo_cliente?.trim().toLowerCase(),
           }),
       ...datosEntrega,
       metodo_pago: metodoPago,
@@ -329,7 +352,11 @@ export function CheckoutPage() {
       </header>
 
       <div className="checkout-layout">
-        <form ref={formularioRef} className="checkout-form" onSubmit={enviar}>
+        <form
+          ref={formularioRef}
+          className="checkout-form"
+          onSubmit={checkoutForm.handleSubmit(enviar)}
+        >
           <div className="producto-form__grid">
             {cuentaActiva ? (
               <section className="checkout-form__full space-y-4">
@@ -519,40 +546,63 @@ export function CheckoutPage() {
                 <label className="field">
                   <span>Nombre completo</span>
                   <input
-                    name="nombre_cliente"
-                    required
-                    minLength={2}
-                    maxLength={160}
+                    {...checkoutForm.register("nombre_cliente")}
                     autoComplete="name"
+                    aria-invalid={Boolean(checkoutForm.formState.errors.nombre_cliente)}
+                    aria-describedby="nombre_cliente-error"
                   />
+                  {checkoutForm.formState.errors.nombre_cliente && (
+                    <small id="nombre_cliente-error" role="alert">
+                      {checkoutForm.formState.errors.nombre_cliente.message}
+                    </small>
+                  )}
                 </label>
                 <label className="field">
                   <span>Correo electrónico</span>
                   <input
-                    name="correo_cliente"
-                    required
+                    {...checkoutForm.register("correo_cliente")}
                     type="email"
-                    maxLength={255}
                     autoComplete="email"
+                    aria-invalid={Boolean(checkoutForm.formState.errors.correo_cliente)}
+                    aria-describedby="correo_cliente-error"
                   />
+                  {checkoutForm.formState.errors.correo_cliente && (
+                    <small id="correo_cliente-error" role="alert">
+                      {checkoutForm.formState.errors.correo_cliente.message}
+                    </small>
+                  )}
                 </label>
                 <label className="field checkout-form__full">
                   <span>Dirección completa</span>
-                  <textarea name="direccion" required rows={3} />
+                  <textarea
+                    {...checkoutForm.register("direccion_entrega")}
+                    rows={3}
+                    aria-invalid={Boolean(checkoutForm.formState.errors.direccion_entrega)}
+                    aria-describedby="direccion_entrega-error"
+                  />
+                  {checkoutForm.formState.errors.direccion_entrega && (
+                    <small id="direccion_entrega-error" role="alert">
+                      {checkoutForm.formState.errors.direccion_entrega.message}
+                    </small>
+                  )}
                 </label>
                 <label className="field">
                   <span>Teléfono de contacto</span>
                   <input
-                    name="telefono"
-                    required
+                    {...checkoutForm.register("telefono_entrega")}
                     type="tel"
-                    minLength={8}
-                    maxLength={30}
+                    aria-invalid={Boolean(checkoutForm.formState.errors.telefono_entrega)}
+                    aria-describedby="telefono_entrega-error"
                   />
+                  {checkoutForm.formState.errors.telefono_entrega && (
+                    <small id="telefono_entrega-error" role="alert">
+                      {checkoutForm.formState.errors.telefono_entrega.message}
+                    </small>
+                  )}
                 </label>
                 <label className="field">
                   <span>Referencias adicionales (opcional)</span>
-                  <input name="referencias" maxLength={255} />
+                  <input {...checkoutForm.register("referencias_entrega")} />
                 </label>
               </>
             )}
@@ -579,6 +629,7 @@ export function CheckoutPage() {
                     const metodo = event.currentTarget.value as
                       "EFECTIVO" | "TRANSFERENCIA";
                     setMetodoPago(metodo);
+                    checkoutForm.setValue("metodo_pago", metodo);
                     if (metodo !== "TRANSFERENCIA") setArchivoBoleta(null);
                   }}
                 >

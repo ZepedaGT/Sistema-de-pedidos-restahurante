@@ -1,21 +1,25 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { requestIdMiddleware } from './common/errors/request-id.middleware';
+import { CodigoError } from './common/errors/codigos-error';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   app.set('trust proxy', 1);
   app.setGlobalPrefix('api');
+  app.use(requestIdMiddleware);
   const allowedOrigins = process.env.FRONTEND_URL?.split(',')
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
   app.enableCors({
     origin: allowedOrigins?.length ? allowedOrigins : false,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Order-Token'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Order-Token', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
   });
 
   app.useGlobalPipes(
@@ -23,6 +27,19 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: (errores) => {
+        const detalles = errores.flatMap((error) =>
+          Object.values(error.constraints ?? {}).map((mensaje) => ({
+            campo: error.property,
+            mensaje,
+          })),
+        );
+        return new BadRequestException({
+          codigo: CodigoError.VALIDACION,
+          mensaje: 'Revisa los datos enviados.',
+          detalles,
+        });
+      },
     }),
   );
 
