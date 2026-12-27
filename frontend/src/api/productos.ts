@@ -1,7 +1,6 @@
 import { api } from "./axios";
 import type {
   ActualizarProductoInput,
-  AjustarStockInput,
   ConsultaProductos,
   CrearProductoInput,
   Producto,
@@ -144,17 +143,6 @@ export async function actualizarProducto(
 export async function desactivarProducto(id: string) {
   const { data } = await api.delete<{ mensaje: string }>(
     `/admin/productos/${id}`,
-  );
-  return data;
-}
-
-export async function ajustarStockProducto(
-  id: string,
-  input: AjustarStockInput,
-) {
-  const { data } = await api.post<Producto>(
-    `/admin/productos/${id}/stock`,
-    input,
   );
   return data;
 }

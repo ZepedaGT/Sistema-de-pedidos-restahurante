@@ -1,6 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
-  ajustarStockProducto,
   actualizarProducto,
   crearProducto,
   desactivarProducto,
@@ -13,37 +12,39 @@ import {
 import { mensajeError as mensajeBase, ERRORES_ADMIN } from "../../api/errors";
 import type {
   ActualizarProductoInput,
-  AjustarStockInput,
   ConsultaProductos,
   CrearProductoInput,
 } from "../../types/productos";
+import { invalidarFeature, productosKeys } from "../../lib/queryClient";
 
 export const mensajeError = (e: unknown) =>
   mensajeBase(e, ERRORES_ADMIN);
 
 export function useProductos(consulta: ConsultaProductos = {}) {
   return useQuery({
-    queryKey: ["productos", "catalogo", consulta],
+    queryKey: productosKeys.lista({ ...consulta, alcance: "catalogo" }),
     queryFn: () => listarProductos(consulta),
+    placeholderData: keepPreviousData,
   });
 }
 
 export function useAdminProductos(consulta: ConsultaProductos = {}) {
   return useQuery({
-    queryKey: ["productos", "admin", consulta],
+    queryKey: productosKeys.lista({ ...consulta, alcance: "admin" }),
     queryFn: () => listarProductos(consulta, true),
+    placeholderData: keepPreviousData,
   });
 }
 
 function useInvalidarProductos() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ["productos"] });
+  return () => invalidarFeature("productos");
 }
 
 export function useCrearProducto() {
   const invalidar = useInvalidarProductos();
   return useMutation({
     mutationFn: (input: CrearProductoInput) => crearProducto(input),
+    meta: { manejaError: true },
     onSuccess: invalidar,
   });
 }
@@ -58,6 +59,7 @@ export function useActualizarProducto() {
       id: string;
       input: ActualizarProductoInput;
     }) => actualizarProducto(id, input),
+    meta: { manejaError: true },
     onSuccess: invalidar,
   });
 }
@@ -66,20 +68,7 @@ export function useDesactivarProducto() {
   const invalidar = useInvalidarProductos();
   return useMutation({
     mutationFn: (id: string) => desactivarProducto(id),
-    onSuccess: invalidar,
-  });
-}
-
-export function useAjustarStock() {
-  const invalidar = useInvalidarProductos();
-  return useMutation({
-    mutationFn: ({
-      id,
-      input,
-    }: {
-      id: string;
-      input: AjustarStockInput;
-    }) => ajustarStockProducto(id, input),
+    meta: { manejaError: true },
     onSuccess: invalidar,
   });
 }
@@ -89,6 +78,7 @@ export function useSubirImagenes() {
   return useMutation({
     mutationFn: ({ id, archivos }: { id: string; archivos: File[] }) =>
       subirImagenesProducto(id, archivos),
+    meta: { manejaError: true },
     onSuccess: invalidar,
   });
 }

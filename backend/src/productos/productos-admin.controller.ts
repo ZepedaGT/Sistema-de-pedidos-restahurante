@@ -1,20 +1,17 @@
 import {
   Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post,
-  Query, Req, UploadedFiles, UseGuards, UseInterceptors,
+  Query, UploadedFiles, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
-import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import type { UsuarioSesion } from '../auth/auth.service';
 import { ProductosService } from './productos.service';
 import { CrearProductoDto } from './dto/crear-producto.dto';
 import { ActualizarProductoDto } from './dto/actualizar-producto.dto';
 import { ConsultaProductosDto } from './dto/consulta-productos.dto';
-import { AjustarStockDto } from './dto/ajustar-stock.dto';
 import { ReordenarImagenesDto } from './dto/reordenar-imagenes.dto';
 
 @ApiTags('Admin · Productos')
@@ -49,8 +46,6 @@ export class ProductosAdminController {
   desactivar(@Param('id', ParseUUIDPipe) id: string) {
     return this.productos.desactivar(id);
   }
-
- 
 
   @Post(':id/imagenes')
   @ApiConsumes('multipart/form-data')

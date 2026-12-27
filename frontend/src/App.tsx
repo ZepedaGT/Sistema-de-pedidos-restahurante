@@ -10,17 +10,54 @@ import { CatalogoPage } from "./pages/CatalogoPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { SeguimientoPage } from "./pages/SeguimientoPage";
 import "./App.css";
+import { EstadoError } from "./components/ui/EstadoError";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: unknown }
+> {
+  state = { error: null as unknown };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    void error;
+    void info;
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <EstadoError
+          error={this.state.error}
+          onReintentar={() => window.location.reload()}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function RutaError() {
+  return (
+    <EstadoError
+      error={{}}
+      onReintentar={() => window.location.reload()}
+    />
+  );
+}
 
 function App() {
   return (
-    <AppLayout>
-      <Routes>
-        <Route path="/" element={<CatalogoPage />} />
-        <Route path="/cuenta" element={<AccountPage />} />
-        <Route path="/pedidos" element={<OrdersPage />} />
-        <Route path="/carrito" element={<CarritoPage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/seguimiento" element={<SeguimientoPage />} />
+    <ErrorBoundary>
+      <AppLayout>
+        <Routes>
+        <Route path="/" element={<CatalogoPage />} errorElement={<RutaError />} />
+        <Route path="/cuenta" element={<AccountPage />} errorElement={<RutaError />} />
+        <Route path="/pedidos" element={<OrdersPage />} errorElement={<RutaError />} />
+        <Route path="/carrito" element={<CarritoPage />} errorElement={<RutaError />} />
+        <Route path="/checkout" element={<CheckoutPage />} errorElement={<RutaError />} />
+        <Route path="/seguimiento" element={<SeguimientoPage />} errorElement={<RutaError />} />
         <Route
           path="/admin"
           element={
@@ -28,6 +65,7 @@ function App() {
               <AdminProductosPage />
             </RutaAdmin>
           }
+          errorElement={<RutaError />}
         />
         <Route
           path="/admin/pedidos"
@@ -36,10 +74,12 @@ function App() {
               <AdminPedidosPage />
             </RutaAdmin>
           }
+          errorElement={<RutaError />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppLayout>
+        </Routes>
+      </AppLayout>
+    </ErrorBoundary>
   );
 }
 

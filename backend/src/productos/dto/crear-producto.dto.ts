@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { estado_producto } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID,
+  IsEnum, IsNumber, IsOptional, IsString, IsUUID,
   Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 
@@ -25,10 +25,6 @@ export class CrearProductoDto {
   @ApiProperty({ example: 55.5 })
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
   precio!: number;
-
-  @ApiPropertyOptional({ example: 20, default: 0 })
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
-  existencia?: number;
 
   @ApiPropertyOptional({ enum: estado_producto })
   @IsOptional() @IsEnum(estado_producto)

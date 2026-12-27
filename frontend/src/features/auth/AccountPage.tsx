@@ -3,32 +3,23 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { z } from "zod";
 import {
   login,
   logout as logoutFromBackend,
   register,
   resolveGoogleProfile,
 } from "../../api/auth";
-import { ERRORES_LOGIN, ERRORES_REGISTRO, mensajeError } from "../../api/errors";
+import { ERRORES_LOGIN, ERRORES_REGISTRO, erroresPorCampo, mensajeError } from "../../api/errors";
 import { getSupabaseClient, isSupabaseConfigured } from "../../api/supabase";
 import { Button } from "../../components/ui/Button";
 import { Icon } from "../../components/ui/Icon";
 import { useAuthStore } from "../../store/authStore";
-
-const loginSchema = z.object({
-  correo: z.string().trim().email("Escribe un correo válido.").max(255),
-  password: z.string().min(1, "Escribe tu contraseña."),
-});
-
-const registerSchema = z.object({
-  nombre: z.string().trim().min(1, "Escribe tu nombre.").max(160),
-  correo: z.string().trim().email("Escribe un correo válido.").max(255),
-  password: z.string().min(8, "Usa al menos 8 caracteres.").max(128),
-});
-
-type LoginValues = z.infer<typeof loginSchema>;
-type RegisterValues = z.infer<typeof registerSchema>;
+import {
+  loginSchema,
+  registerSchema,
+  type LoginValues,
+  type RegisterValues,
+} from "./schemas";
 type Mode = "login" | "register";
 
 export function AccountPage() {
@@ -63,6 +54,14 @@ export function AccountPage() {
 
   const loginMutation = useMutation({
     mutationFn: login,
+    meta: { manejaError: true },
+    onError: (error) => {
+      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
+        if (campo === "correo" || campo === "password") {
+          loginForm.setError(campo, { message: mensaje });
+        }
+      }
+    },
     onSuccess: ({
       usuario: account,
       access_token,
@@ -77,6 +76,18 @@ export function AccountPage() {
 
   const registerMutation = useMutation({
     mutationFn: register,
+    meta: { manejaError: true },
+    onError: (error) => {
+      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
+        if (
+          campo === "nombre" ||
+          campo === "correo" ||
+          campo === "password"
+        ) {
+          registerForm.setError(campo, { message: mensaje });
+        }
+      }
+    },
     onSuccess: ({
       usuario: account,
       access_token,

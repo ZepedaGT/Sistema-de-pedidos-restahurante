@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
-import { useCartStore } from "../store/cartStore";
+import { selectCartTotal, useCartStore } from "../store/cartStore";
 import { useAuthStore } from "../store/authStore";
 import "../features/productos/productos.css";
 
@@ -12,7 +12,7 @@ const currency = new Intl.NumberFormat("es-GT", {
 
 export function CarritoPage() {
   const items = useCartStore((state) => state.items);
-  const total = useCartStore((state) => state.total);
+  const total = useCartStore(selectCartTotal);
   const cambiarCantidad = useCartStore((state) => state.cambiarCantidad);
   const quitar = useCartStore((state) => state.quitar);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
