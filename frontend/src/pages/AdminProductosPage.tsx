@@ -122,8 +122,9 @@ export function AdminProductosPage() {
             value={buscar}
             placeholder="Nombre o código"
             onChange={(event) => {
+              const valor = event.currentTarget.value;
               setParams((actual) => {
-                actual.set("buscar", event.currentTarget.value);
+                actual.set("buscar", valor);
                 actual.set("pagina", "1");
                 return actual;
               });

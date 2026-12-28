@@ -21,6 +21,34 @@ interface CartState {
 export const calcularTotal = (items: CartItem[]) =>
   items.reduce((total, item) => total + item.precio * item.cantidad, 0);
 
+function esRegistro(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function esCartItem(value: unknown): value is CartItem {
+  if (!esRegistro(value)) return false;
+  return (
+    typeof value.productoId === "string" &&
+    typeof value.nombre === "string" &&
+    typeof value.precio === "number" &&
+    Number.isFinite(value.precio) &&
+    (typeof value.imagen === "string" || value.imagen === null) &&
+    typeof value.cantidad === "number" &&
+    Number.isFinite(value.cantidad) &&
+    typeof value.stock === "number" &&
+    Number.isFinite(value.stock)
+  );
+}
+
+function migrarEstadoCarrito(persistido: unknown): Partial<CartState> {
+  if (!esRegistro(persistido)) return { items: [] };
+
+  const items = Array.isArray(persistido.items)
+    ? persistido.items.filter(esCartItem)
+    : [];
+
+  return { items };
+}
 export const selectCartTotal = (state: CartState) => calcularTotal(state.items);
 
 export const useCartStore = create<CartState>()(
@@ -85,10 +113,7 @@ export const useCartStore = create<CartState>()(
       name: "cart-storage",
       version: 2,
       partialize: (state) => ({ items: state.items }),
-      migrate: (persisted, version) =>
-        version === 2
-          ? (persisted as { items: CartItem[] })
-          : { items: (persisted as { items?: CartItem[] })?.items ?? [] },
+      migrate: migrarEstadoCarrito,
     },
   ),
 );
