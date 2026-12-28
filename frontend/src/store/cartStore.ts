@@ -22,6 +22,35 @@ interface CartState {
 const calcularTotal = (items: CartItem[]) =>
   items.reduce((total, item) => total + item.precio * item.cantidad, 0);
 
+function esRegistro(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function esCartItem(value: unknown): value is CartItem {
+  if (!esRegistro(value)) return false;
+  return (
+    typeof value.productoId === "string" &&
+    typeof value.nombre === "string" &&
+    typeof value.precio === "number" &&
+    Number.isFinite(value.precio) &&
+    (typeof value.imagen === "string" || value.imagen === null) &&
+    typeof value.cantidad === "number" &&
+    Number.isFinite(value.cantidad) &&
+    typeof value.stock === "number" &&
+    Number.isFinite(value.stock)
+  );
+}
+
+function migrarEstadoCarrito(persistido: unknown): Partial<CartState> {
+  if (!esRegistro(persistido)) return { items: [], total: 0 };
+
+  const items = Array.isArray(persistido.items)
+    ? persistido.items.filter(esCartItem)
+    : [];
+
+  return { items, total: calcularTotal(items) };
+}
+
 export const useCartStore = create<CartState>()(
   persist(
     (set) => ({
@@ -81,6 +110,10 @@ export const useCartStore = create<CartState>()(
         }),
       vaciar: () => set({ items: [], total: 0 }),
     }),
-    { name: "cart-storage" },
+    {
+      name: "cart-storage",
+      version: 1,
+      migrate: migrarEstadoCarrito,
+    },
   ),
 );
