@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Usuario } from "../types/auth";
+import { queryClient } from "../lib/queryClient";
+import { useUiStore } from "./uiStore";
 
 interface AuthState {
   usuario: Usuario | null;
@@ -8,6 +10,8 @@ interface AuthState {
   refreshToken: string | null;
   expiresAt: number | null;
   isAuthenticated: boolean;
+  hasHydrated: boolean;
+  setHasHydrated: (hasHydrated: boolean) => void;
   login: (
     usuario: Usuario,
     token: string,
@@ -60,13 +64,15 @@ function migrarEstadoAuth(persistido: unknown): Partial<AuthState> {
 }
 
 export const useAuthStore = create<AuthState>()(
-  persist(
+  persist<AuthState, [], [], Partial<AuthState>>(
     (set) => ({
       usuario: null,
       token: null,
       refreshToken: null,
       expiresAt: null,
       isAuthenticated: false,
+      hasHydrated: false,
+      setHasHydrated: (hasHydrated) => set({ hasHydrated }),
 
       login: (usuario, token, refreshToken, expiresAt) =>
         set({
@@ -76,20 +82,33 @@ export const useAuthStore = create<AuthState>()(
           expiresAt,
           isAuthenticated: true,
         }),
-
-      logout: () =>
+      logout: () => {
+        queryClient.clear();
+        useUiStore.getState().limpiar();
         set({
           usuario: null,
           token: null,
           refreshToken: null,
           expiresAt: null,
           isAuthenticated: false,
-        }),
+        });
+      },
     }),
     {
       name: "auth-storage", // clave en localStorage
-      version: 1,
-      migrate: migrarEstadoAuth,
+      version: 2,
+      partialize: (state) => ({
+        usuario: state.usuario,
+        token: state.token,
+        refreshToken: state.refreshToken,
+        expiresAt: state.expiresAt,
+        isAuthenticated: state.isAuthenticated,
+      }),
+      migrate: (persisted) => ({
+        ...migrarEstadoAuth(persisted),
+        hasHydrated: false,
+      }),
+      onRehydrateStorage: () => (state) => state?.setHasHydrated(true), // clave en localStorage
     },
   ),
 );

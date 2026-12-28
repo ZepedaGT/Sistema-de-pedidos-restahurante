@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Icon } from "../components/ui/Icon";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { ProductoCard } from "../features/productos/ProductoCard";
@@ -11,9 +11,10 @@ import "../features/productos/productos.css";
 type CategoriaChip = { id: string | undefined; nombre: string };
 
 export function CatalogoPage() {
-  const [buscar, setBuscar] = useState("");
-  const [pagina, setPagina] = useState(1);
-  const [categoriaId, setCategoriaId] = useState<string>();
+  const [params, setParams] = useSearchParams();
+  const buscar = params.get("buscar") ?? "";
+  const pagina = Math.max(1, Number(params.get("pagina")) || 1);
+  const categoriaId = params.get("categoria") || undefined;
 
   const categoriasQuery = useProductos({ pagina: 1, limite: 50 });
 
@@ -48,8 +49,11 @@ export function CatalogoPage() {
   );
 
   const limpiarBusqueda = () => {
-    setBuscar("");
-    setPagina(1);
+    setParams((actual) => {
+      actual.delete("buscar");
+      actual.set("pagina", "1");
+      return actual;
+    });
   };
 
   return (
@@ -65,8 +69,11 @@ export function CatalogoPage() {
           aria-label="Buscar productos"
           className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-muted-dark)]"
           onChange={(event) => {
-            setBuscar(event.currentTarget.value);
-            setPagina(1);
+            setParams((actual) => {
+              actual.set("buscar", event.currentTarget.value);
+              actual.set("pagina", "1");
+              return actual;
+            });
           }}
         />
 
@@ -117,8 +124,12 @@ export function CatalogoPage() {
                       : "border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] hover:border-[var(--color-red-light)]"
                   }`}
                   onClick={() => {
-                    setCategoriaId(categoria.id);
-                    setPagina(1);
+                    setParams((actual) => {
+                      if (categoria.id) actual.set("categoria", categoria.id);
+                      else actual.delete("categoria");
+                      actual.set("pagina", "1");
+                      return actual;
+                    });
                   }}
                 >
                   {categoria.nombre}
@@ -195,7 +206,11 @@ export function CatalogoPage() {
                   className="button button--secondary min-h-10 px-3 text-xs"
                   onClick={() => {
                     limpiarBusqueda();
-                    setCategoriaId(undefined);
+                    setParams((actual) => {
+                      actual.delete("categoria");
+                      actual.set("pagina", "1");
+                      return actual;
+                    });
                   }}
                 >
                   Quitar filtros
@@ -221,7 +236,12 @@ export function CatalogoPage() {
                 type="button"
                 className="button button--secondary min-h-10 px-3 text-xs"
                 disabled={pagina <= 1 || productos.isFetching}
-                onClick={() => setPagina((actual) => actual - 1)}
+                onClick={() =>
+                  setParams((actual) => {
+                    actual.set("pagina", String(pagina - 1));
+                    return actual;
+                  })
+                }
               >
                 Anterior
               </button>
@@ -234,7 +254,12 @@ export function CatalogoPage() {
                 type="button"
                 className="button button--secondary min-h-10 px-3 text-xs"
                 disabled={pagina >= totalPaginas || productos.isFetching}
-                onClick={() => setPagina((actual) => actual + 1)}
+                onClick={() =>
+                  setParams((actual) => {
+                    actual.set("pagina", String(pagina + 1));
+                    return actual;
+                  })
+                }
               >
                 Siguiente
               </button>

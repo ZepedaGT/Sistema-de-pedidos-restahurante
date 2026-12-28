@@ -12,14 +12,13 @@ export interface CartItem {
 
 interface CartState {
   items: CartItem[];
-  total: number;
   agregar: (producto: Omit<CartItem, "cantidad">, cantidad?: number) => void;
   cambiarCantidad: (productoId: string, cantidad: number) => void;
   quitar: (productoId: string) => void;
   vaciar: () => void;
 }
 
-const calcularTotal = (items: CartItem[]) =>
+export const calcularTotal = (items: CartItem[]) =>
   items.reduce((total, item) => total + item.precio * item.cantidad, 0);
 
 function esRegistro(value: unknown): value is Record<string, unknown> {
@@ -42,20 +41,20 @@ function esCartItem(value: unknown): value is CartItem {
 }
 
 function migrarEstadoCarrito(persistido: unknown): Partial<CartState> {
-  if (!esRegistro(persistido)) return { items: [], total: 0 };
+  if (!esRegistro(persistido)) return { items: [] };
 
   const items = Array.isArray(persistido.items)
     ? persistido.items.filter(esCartItem)
     : [];
 
-  return { items, total: calcularTotal(items) };
+  return { items };
 }
+export const selectCartTotal = (state: CartState) => calcularTotal(state.items);
 
 export const useCartStore = create<CartState>()(
   persist(
     (set) => ({
       items: [],
-      total: 0,
       agregar: (producto, cantidad = 1) =>
         set((state) => {
           if (producto.stock < 1) return state;
@@ -84,7 +83,7 @@ export const useCartStore = create<CartState>()(
                   cantidad: Math.min(unidades, limite),
                 },
               ];
-          return { items, total: calcularTotal(items) };
+          return { items };
         }),
       cambiarCantidad: (productoId, cantidad) =>
         set((state) => {
@@ -99,20 +98,21 @@ export const useCartStore = create<CartState>()(
                 }
               : item,
           );
-          return { items, total: calcularTotal(items) };
+          return { items };
         }),
       quitar: (productoId) =>
         set((state) => {
           const items = state.items.filter(
             (item) => item.productoId !== productoId,
           );
-          return { items, total: calcularTotal(items) };
+          return { items };
         }),
-      vaciar: () => set({ items: [], total: 0 }),
+      vaciar: () => set({ items: [] }),
     }),
     {
       name: "cart-storage",
-      version: 1,
+      version: 2,
+      partialize: (state) => ({ items: state.items }),
       migrate: migrarEstadoCarrito,
     },
   ),
