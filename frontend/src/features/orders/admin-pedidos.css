@@ -11,171 +11,188 @@
   margin-bottom: 30px;
 }
 
-.admin-pedidos-filtro {
-  display: grid;
-  width: min(100%, 300px);
-  gap: 7px;
-  margin-bottom: 18px;
-}
-
-.admin-pedidos-filtro select {
-  min-height: 42px;
-  padding: 8px 11px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 12px;
-  background: #fff;
-  color: var(--color-text);
-}
-
 .admin-pedidos-actualizando {
   margin: 0 0 10px;
   color: var(--color-muted);
   font-size: 10px;
 }
 
-.admin-pedidos-tabla-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 20px;
-  background: var(--color-surface);
-  box-shadow: var(--color-card-shadow);
-}
-
-.admin-pedidos-tabla {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.admin-pedidos-tabla th,
-.admin-pedidos-tabla td {
-  padding: 13px 14px;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 12px;
-}
-
-.admin-pedidos-tabla th {
-  color: var(--color-muted);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.admin-pedidos-tabla tbody tr {
-  height: 48px;
-  cursor: pointer;
-  transition: background 130ms ease;
-}
-
-.admin-pedidos-tabla tbody tr:hover,
-.admin-pedidos-tabla tbody tr:focus-visible,
-.admin-pedidos-tabla tbody tr.is-expanded {
-  outline: none;
-  background: rgba(var(--color-red-rgb), 0.08);
-}
-
-.admin-pedidos-tabla tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.admin-pedidos-cliente,
-.admin-pedidos-correo {
-  display: block;
-}
-
-.admin-pedidos-invitado {
-  display: inline-block;
-  margin-bottom: 5px;
-  padding: 3px 6px;
-  border: 1px solid rgba(var(--color-red-rgb), 0.4);
-  color: var(--color-red-dark);
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.admin-pedidos-cliente {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.admin-pedidos-correo {
-  margin-top: 4px;
-  color: var(--color-muted);
-  font-size: 9px;
-}
-
-.admin-pedidos-estado {
-  color: var(--color-red-dark);
-  text-transform: capitalize;
-}
-
-.admin-pedido-detalle {
+.admin-pedidos-lista {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.7fr);
-  gap: 24px;
-  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-pedido-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
   padding: 20px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
   background: var(--color-surface);
   box-shadow: var(--color-card-shadow);
 }
 
-.admin-pedido-detalle > header {
+.admin-pedido-card__encabezado,
+.admin-pedido-card__resumen,
+.admin-pedido-card__estado-titulo,
+.admin-pedido-card__acciones {
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
-.admin-pedido-detalle > header h2 {
-  margin: 5px 0 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
+.admin-pedido-card__encabezado h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
 }
 
-.admin-pedido-detalle__productos {
+.admin-pedido-card__encabezado time,
+.admin-pedido-card__codigo {
+  display: block;
+  margin-top: 5px;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.admin-pedido-card__codigo {
+  flex-shrink: 0;
+  margin: 0;
+  font-weight: 600;
+}
+
+.admin-pedido-card__productos {
   display: grid;
-  gap: 10px;
+  gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.admin-pedido-detalle__productos li {
+.admin-pedido-card__productos li {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 9px;
-  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+}
+
+.admin-pedido-card__productos li span {
+  overflow-wrap: anywhere;
+}
+
+.admin-pedido-card__productos li strong {
+  flex-shrink: 0;
+}
+
+.admin-pedido-card__resumen {
+  padding-block: 12px;
+  border-block: 1px solid var(--color-border);
+}
+
+.admin-pedido-card__resumen > span {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-pedido-card__resumen > span:last-child {
+  text-align: right;
+}
+
+.admin-pedido-card__resumen small {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.admin-pedido-card__resumen strong {
+  font-size: 14px;
+}
+
+.admin-pedido-card__estado {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-pedido-card__estado-titulo {
+  font-size: 12px;
+}
+
+.admin-pedido-card__cancelado {
+  color: var(--color-error);
+  font-size: 11px;
+}
+
+.admin-pedido-card__pasos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.admin-pedido-card__pasos button {
+  min-height: 38px;
+  padding: 6px 4px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.admin-pedido-card__pasos button.is-current {
+  border-color: var(--color-red);
+  background: rgba(var(--color-red-rgb), 0.1);
+  color: var(--color-red-dark);
+  font-weight: 700;
+}
+
+.admin-pedido-card__pasos button:disabled:not(.is-current) {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.admin-pedido-card__acciones {
+  flex-wrap: wrap;
+  justify-content: flex-start;
   color: var(--color-muted);
   font-size: 11px;
 }
 
-.admin-pedido-detalle__productos li strong {
-  flex-shrink: 0;
-  color: var(--color-text);
+.admin-pedido-card__acciones label {
+  margin-left: auto;
 }
 
-.admin-pedido-direccion {
+.admin-pedido-card__acciones select {
+  max-width: 150px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 11px;
+}
+
+.admin-pedido-card__direccion {
   display: grid;
-  align-content: start;
-  gap: 7px;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
   color: var(--color-muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.admin-pedido-direccion strong {
-  margin-bottom: 3px;
+.admin-pedido-card__direccion strong {
   color: var(--color-text);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .admin-pedidos-page {
     padding-block: 38px 62px;
   }
@@ -184,7 +201,23 @@
     align-items: flex-start;
   }
 
-  .admin-pedido-detalle {
+  .admin-pedidos-lista {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-pedido-card {
+    gap: 13px;
+    padding: 15px;
+  }
+
+  .admin-pedido-card__pasos {
+    gap: 4px;
+  }
+
+  .admin-pedido-card__pasos button {
+    padding-inline: 2px;
+    font-size: 9px;
   }
 }

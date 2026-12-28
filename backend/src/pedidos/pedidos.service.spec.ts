@@ -245,6 +245,47 @@ describe('PedidosService', () => {
     },
   );
 
+  it('actualiza el estado del pedido y registra el cambio en su historial', async () => {
+    const pedidoId = '95e8a739-f3f8-4072-9dd4-2083cfe20a8c';
+    const usuarioId = 'efcd4cec-3db5-454a-a885-0b65578e4ee1';
+    const update = jest.fn();
+    const crearHistorial = jest.fn();
+    const tx = {
+      pedidos: {
+        findUnique: jest.fn().mockResolvedValue({ estado: 'PENDIENTE' }),
+        update,
+      },
+      historial_pedidos: { create: crearHistorial },
+    };
+    const prisma = {
+      $transaction: jest.fn(
+        async (callback: (transaction: typeof tx) => Promise<unknown>) =>
+          callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const servicio = new PedidosService(
+      prisma,
+      {} as NotificacionesService,
+      {} as StorageService,
+    );
+
+    await expect(
+      servicio.actualizarEstadoPedido(pedidoId, 'PREPARANDO', usuarioId),
+    ).resolves.toEqual({ id: pedidoId, estado: 'PREPARANDO' });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: pedidoId },
+      data: { estado: 'PREPARANDO' },
+    });
+    expect(crearHistorial).toHaveBeenCalledWith({
+      data: {
+        pedido_id: pedidoId,
+        estado_anterior: 'PENDIENTE',
+        estado_nuevo: 'PREPARANDO',
+        usuario_responsable_id: usuarioId,
+      },
+    });
+  });
+
   it('limita a tres las direcciones guardadas por usuario', async () => {
     const crear = jest.fn();
     const tx = {

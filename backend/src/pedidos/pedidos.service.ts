@@ -14,6 +14,7 @@ import type { UsuarioSesion } from '../auth/auth.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { ConsultaAdminPedidosDto } from './dto/consulta-admin-pedidos.dto';
 import type { ActualizarEstadoPagoDto } from './dto/actualizar-estado-pago.dto';
+import type { ActualizarEstadoPedidoDto } from './dto/actualizar-estado-pedido.dto';
 import type { GuardarDireccionDto } from './dto/guardar-direccion.dto';
 import { generarNumeroPedido } from './numero-pedido';
 
@@ -441,6 +442,37 @@ export class PedidosService {
     return this.prisma.pedidos.findUniqueOrThrow({
       where: { id: pedidoId },
       select: { id: true, estado_pago: true },
+    });
+  }
+
+  async actualizarEstadoPedido(
+    pedidoId: string,
+    estado: ActualizarEstadoPedidoDto['estado'],
+    usuarioResponsableId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const pedido = await tx.pedidos.findUnique({
+        where: { id: pedidoId },
+        select: { estado: true },
+      });
+      if (!pedido) throw new NotFoundException('Pedido no encontrado.');
+
+      if (pedido.estado !== estado) {
+        await tx.pedidos.update({
+          where: { id: pedidoId },
+          data: { estado },
+        });
+        await tx.historial_pedidos.create({
+          data: {
+            pedido_id: pedidoId,
+            estado_anterior: pedido.estado,
+            estado_nuevo: estado,
+            usuario_responsable_id: usuarioResponsableId,
+          },
+        });
+      }
+
+      return { id: pedidoId, estado };
     });
   }
 

@@ -1,6 +1,7 @@
 import { api } from "./axios";
 import type {
   ConsultaAdminPedidos,
+  EstadoPedido,
   EstadoPago,
   CrearPedidoInput,
   PedidoCliente,
@@ -67,6 +68,20 @@ export async function updatePaymentState(
   const { data } = await api.patch<{ id: string; estado_pago: EstadoPago }>(
     `/admin/pedidos/${pedidoId}/pago`,
     { estado_pago },
+  );
+  return data;
+}
+
+export async function updateOrderState(
+  pedidoId: string,
+  estado: Extract<
+    EstadoPedido,
+    "PENDIENTE" | "PREPARANDO" | "EN_CAMINO" | "ENTREGADO"
+  >,
+) {
+  const { data } = await api.patch<{ id: string; estado: EstadoPedido }>(
+    `/admin/pedidos/${pedidoId}/estado`,
+    { estado },
   );
   return data;
 }
